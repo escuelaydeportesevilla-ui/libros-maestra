@@ -317,23 +317,28 @@ function vistaLibro(l) {
         ${prots.length ? `<div><span>Protagonistas</span><b>${prots.map(n => esc(n.nombre)).join(", ")}</b></div>` : ""}
       </div>
       <div class="estado-sel"><span>Estado</span>${ESTADOS.map(e => `<button class="paso-est${(l.estado || "Idea") === e ? " on" : ""}" data-estado="${esc(e)}">${esc(e)}</button>`).join("")}</div>
-      <p class="acciones"><button class="b grande" id="leer">${ico("catalogo")}Leer</button> <button class="b b2" id="cambiarPortada">${ico("imagenes")}${portadaImg(l) ? "Cambiar portada" : "Subir portada"}</button><input type="file" id="filePortada" accept="image/*" hidden> <button class="b b2" id="editar">Editar datos</button> <button class="b del" id="borrarL">Borrar</button></p>
+      <p class="acciones"><button class="b grande" id="leer">${ico("catalogo")}${driveId(l.pdf) ? "Leer" : "Ver el libro"}</button> <button class="b b2" id="cambiarPortada">${ico("imagenes")}${portadaImg(l) ? "Cambiar portada" : "Subir portada"}</button><input type="file" id="filePortada" accept="image/*" hidden> <button class="b b2" id="editar">Editar datos</button> <button class="b del" id="borrarL">Borrar</button></p>
     </div></section>
   ${l.sinopsis ? `<section class="panel"><h3>La idea</h3><p>${esc(l.sinopsis)}</p></section>` : ""}
+  <section class="guia">
+    <div><b>1</b><span><strong>Abre una pieza</strong>Pulsa cualquiera de abajo: portada, prólogo, un capítulo…</span></div>
+    <div><b>2</b><span><strong>Escríbela con Claude</strong>Copia el encargo, pégalo en Claude y trae aquí su respuesta.</span></div>
+    <div><b>3</b><span><strong>Guarda y revisa</strong>Edítala si quieres, márcala como hecha y mírala en «Ver el libro».</span></div>
+  </section>
   <section class="panel"><div class="sec-tit"><h3>Avance · ${p.pct}%</h3><span class="muted">${p.hechas} de ${p.total} piezas</span></div>${barra(p.pct)}
-    ${siguientes.length ? `<div class="siguientes"><p class="paso">Próximos pasos</p>${siguientes.map(x => `<div class="sig"><span>${esc(x)}</span><button class="b peq" data-prompt="${esc(x)}">${ico("chispa")}Escribir con Claude</button></div>`).join("")}</div>` : `<p class="nota">¡Todas las piezas terminadas! 🎉</p>`}
-    <p class="paso">Todas las piezas <span class="muted">· pulsa para cambiar: pendiente → en curso → hecho</span></p>
-    <div class="piezas">${p.piezas.map(x => { const s = p.de(x); return `<span class="pieza ${s.replace(" ", "-")}" data-pz="${esc(x)}"><i></i>${esc(x)}<small>${s}</small></span>`; }).join("")}</div>
+    ${siguientes.length ? `<div class="siguientes"><p class="paso">Siguiente por hacer</p>${siguientes.map(x => `<div class="sig"><span>${esc(x)}</span><button class="b peq" data-pz="${esc(x)}">${ico("texto")}Abrir</button></div>`).join("")}</div>` : `<p class="nota">¡Todas las piezas terminadas! 🎉</p>`}
+    <p class="paso">Todas las piezas <span class="muted">· pulsa una para abrirla</span></p>
+    <div class="piezas">${p.piezas.map(x => { const s = p.de(x), tx = textoPieza(l, x); return `<button class="pieza ${s.replace(" ", "-")}" data-pz="${esc(x)}"><i></i>${esc(x)}<small>${s}${tx ? " · " + palabras(tx.contenido) + " palabras" : ""}</small></button>`; }).join("")}</div>
   </section>
   <section class="panel nota-ed"><b>Criterio editorial</b><p>${esc(t.cierre)}</p>
     ${l.normativa ? `<b>Normativa de referencia</b><ul>${String(l.normativa).split("\n").filter(Boolean).map(n => `<li>${esc(n).replace(/(https?:\/\/\S+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>')}</li>`).join("")}</ul>` : ""}</section>
-  <div id="promptOut"></div>`;
+`;
 }
 function libroEventos() {
   const l = DB.libros.find(x => x.id === LIBRO);
   $("#volver").onclick = () => { LIBRO = null; render(); };
   $("#leer").onclick = () => abrirLectura(l);
-  const pt = $("#proponerTit"); if (pt) pt.onclick = () => mostrarPromptPieza(l, "Portada");
+  const pt = $("#proponerTit"); if (pt) pt.onclick = () => abrirPieza(l, "Portada");
   $("#cambiarPortada").onclick = () => $("#filePortada").click();
   $("#filePortada").onchange = async e => { const f = e.target.files[0]; if (!f) return; toast("Preparando portada…");
     try { const img = await reducirImagen(f); await guardar("textos", { id: "pt_" + l.id, libro: l.id, saga: l.saga || "", nino: "", tipo: "Portada", clase: "portada", titulo: "Portada", contenido: img, fecha: new Date().toISOString() }); render(); }
@@ -341,12 +346,7 @@ function libroEventos() {
   $("#editar").onclick = () => { editando.libros = l; LIBRO = null; render(); scrollTo(0, 0); };
   $("#borrarL").onclick = async () => { if (!confirm("¿Borrar este libro?")) return; DB.libros = DB.libros.filter(x => x.id !== l.id); guardarLocal(); LIBRO = null; render(); if (API) try { await api({ action: "delete", tabla: "libros", id: l.id }); } catch (e) { estado("Error al borrar", "err"); } };
   $("#main").querySelectorAll("[data-estado]").forEach(b => b.onclick = async () => { await guardar("libros", { ...l, estado: b.dataset.estado }); render(); });
-  $("#main").querySelectorAll("[data-pz]").forEach(el => el.onclick = async () => {
-    const p = progreso(l), st = { ...p.st };
-    st[el.dataset.pz] = ESTADO_PIEZA[(ESTADO_PIEZA.indexOf(p.de(el.dataset.pz)) + 1) % 3];
-    await guardar("libros", { ...l, piezas_estado: JSON.stringify(st) }); render();
-  });
-  $("#main").querySelectorAll("[data-prompt]").forEach(b => b.onclick = () => mostrarPromptPieza(l, b.dataset.prompt));
+  $("#main").querySelectorAll("[data-pz]").forEach(el => el.onclick = () => abrirPieza(l, el.dataset.pz));
 }
 
 // Prompt para escribir una pieza concreta del libro con Claude
@@ -381,22 +381,6 @@ CRITERIO EDITORIAL DE ESTE TIPO DE LIBRO: ${t.cierre}
 
 PIEZA A ESCRIBIR: ${pieza}
 ${pauta}`;
-}
-function mostrarPromptPieza(l, pieza) {
-  const txt = promptPieza(l, pieza);
-  $("#promptOut").innerHTML = `<section class="panel destacado"><div class="sec-tit"><h3>${ico("chispa")} Prompt: ${esc(pieza)}</h3><button class="b peq" id="cpP">${ico("copiar")}Copiar</button></div>
-    <p class="muted">Cópialo en Claude. Cuando tengas el texto, pégalo abajo y se guarda en la Biblioteca asociado a este libro.</p>
-    <textarea class="out" id="outP">${esc(txt)}</textarea>
-    <label>Resultado<textarea id="resP" style="min-height:140px"></textarea></label>
-    <button class="b" id="gdP">Guardar en la Biblioteca y marcar «en curso»</button></section>`;
-  $("#promptOut").scrollIntoView({ behavior: "smooth" });
-  $("#cpP").onclick = () => { navigator.clipboard.writeText($("#outP").value); toast("Copiado"); };
-  $("#gdP").onclick = async () => {
-    const v = $("#resP").value.trim(); if (!v) return toast("Pega primero el resultado");
-    await guardar("textos", { id: uid("t"), saga: l.saga || "", libro: l.id, tipo: pieza, clase: "texto", titulo: `${pieza} · ${l.titulo}`, contenido: v, fecha: new Date().toISOString() });
-    const st = { ...leerPiezas(l) }; if ((st[pieza] || "pendiente") === "pendiente") st[pieza] = "en curso";
-    await guardar("libros", { ...l, piezas_estado: JSON.stringify(st) }); render();
-  };
 }
 
 // Ilustración: libro abierto con estrellas e ideas que salen de él
@@ -745,7 +729,7 @@ function abrirLectura(l) {
   if (id) cuerpo = `<iframe src="https://drive.google.com/file/d/${id}/preview" allow="autoplay" title="${esc(l.titulo)}"></iframe>`;
   else {
     const orden = piezasDeLibro(l);
-    const txt = DB.textos.filter(t => t.libro === l.id && t.clase === "texto").sort((a, b) => orden.indexOf(a.tipo) - orden.indexOf(b.tipo));
+    const txt = orden.map(pz => textoPieza(l, pz)).filter(Boolean);
     cuerpo = txt.length ? `<article class="lectura">${portadaImg(l) ? `<img class="lectura-portada" src="${esc(portadaImg(l))}" alt="">` : ""}<h1>${esc(l.titulo)}</h1>${l.lema ? `<p class="lema">${esc(l.lema)}</p>` : ""}
       ${txt.map(t => `<section><p class="eyebrow">${esc(t.tipo)}</p>${parrafos(t.contenido)}</section>`).join("")}</article>`
       : `<div class="lectura vacia">${ico("catalogo")}<h2>Aún no hay nada que leer</h2><p>Este libro todavía no tiene PDF ni textos guardados. Usa «Escribir con Claude» en sus piezas y guarda los resultados: aparecerán aquí en orden. Cuando tengas el PDF final, pega su enlace de Drive en «Editar datos».</p></div>`;
@@ -786,4 +770,62 @@ function tituloDesdeIdea(idea, tipo) {
   else if (tipo === "familias") titulo = `${cap(t)}: guía para familias`;
   else titulo = cap(t);
   return titulo.length > 70 ? titulo.slice(0, 70).replace(/\s\S*$/, "") + "…" : titulo;
+}
+
+
+// ---------- editor de una pieza ----------
+const palabras = t => String(t || "").trim().split(/\s+/).filter(Boolean).length;
+function textoPieza(l, pieza) {
+  return DB.textos.filter(t => t.libro === l.id && t.clase === "texto" && t.tipo === pieza).sort((a, b) => (b.fecha || "").localeCompare(a.fecha || ""))[0] || null;
+}
+function abrirPieza(l0, pieza) {
+  const m = $("#modal");
+  const pintar = () => {
+    const l = DB.libros.find(x => x.id === l0.id) || l0, p = progreso(l), s = p.de(pieza), tx = textoPieza(l, pieza);
+    const idx = p.piezas.indexOf(pieza), ant = p.piezas[idx - 1], sig = p.piezas[idx + 1];
+    m.innerHTML = `<div class="modal-caja pieza-editor"><button class="cerrar" aria-label="Cerrar">×</button>
+      <p class="eyebrow">${esc(l.titulo)}</p>
+      <div class="pe-cab"><h2>${esc(pieza)}</h2>
+        <div class="pe-estado">${ESTADO_PIEZA.map(e => `<button class="paso-est${s === e ? " on" : ""}" data-st="${e}">${e[0].toUpperCase() + e.slice(1)}</button>`).join("")}</div></div>
+      <div class="pe-pasos">
+        <section><p class="paso"><b>1</b> Encargo para Claude</p>
+          <label>Indicaciones tuyas para esta pieza (opcional)<textarea id="peNotas" placeholder="Por ejemplo: que incluya un caso práctico de un campamento de verano">${esc(m.dataset.notas || "")}</textarea></label>
+          <p class="pe-botones"><button class="b" id="peCopiar">${ico("copiar")}Copiar encargo</button><a class="b b2" href="https://claude.ai/new" target="_blank" rel="noopener">Abrir Claude</a></p>
+          <details><summary>Ver el encargo completo</summary><pre id="pePrompt"></pre></details>
+        </section>
+        <section><p class="paso"><b>2</b> Texto de la pieza ${tx ? `<span class="muted">· guardado el ${esc((tx.fecha || "").slice(0, 10))}</span>` : ""}</p>
+          <textarea id="peTexto" class="pe-texto" placeholder="Pega aquí lo que te devuelva Claude, o escribe directamente.">${esc(tx ? tx.contenido : "")}</textarea>
+          <p class="muted" id="peCuenta">${tx ? palabras(tx.contenido) + " palabras" : "Aún no hay texto"}</p>
+        </section>
+      </div>
+      <div class="pe-pie">
+        <span>${ant ? `<button class="link" data-ir-pz="${esc(ant)}">${ico("volver")}${esc(ant)}</button>` : ""}</span>
+        <span class="pe-acciones"><button class="b b2" id="peGuardar">Guardar</button><button class="b grande" id="peHecha">Guardar y marcar como hecha</button></span>
+        <span>${sig ? `<button class="link" data-ir-pz="${esc(sig)}">${esc(sig)} →</button>` : ""}</span>
+      </div></div>`;
+    const prompt = () => promptPieza(l, pieza) + ($("#peNotas").value.trim() ? "\n\nINDICACIONES DEL AUTOR PARA ESTA PIEZA: " + $("#peNotas").value.trim() : "");
+    $("#pePrompt").textContent = prompt();
+    $("#peNotas").oninput = () => { m.dataset.notas = $("#peNotas").value; $("#pePrompt").textContent = prompt(); };
+    $("#peTexto").oninput = () => { $("#peCuenta").textContent = palabras($("#peTexto").value) + " palabras"; };
+    $("#peCopiar").onclick = () => { navigator.clipboard.writeText(prompt()); toast("Encargo copiado: pégalo en Claude"); };
+    const ponEstado = async est => { const st = { ...leerPiezas(l), [pieza]: est }; await guardar("libros", { ...l, piezas_estado: JSON.stringify(st) }); };
+    m.querySelectorAll("[data-st]").forEach(b => b.onclick = async () => { await ponEstado(b.dataset.st); pintar(); });
+    const guardarTexto = async () => {
+      const v = $("#peTexto").value.trim();
+      if (v !== (tx ? tx.contenido : "")) {
+        if (!v && tx) { DB.textos = DB.textos.filter(t => t.id !== tx.id); guardarLocal(); if (API) try { await api({ action: "delete", tabla: "textos", id: tx.id }); } catch {} }
+        else if (v) await guardar("textos", { ...(tx || { id: uid("t"), libro: l.id, saga: l.saga || "", nino: "", tipo: pieza, clase: "texto", titulo: `${pieza} · ${l.titulo}` }), contenido: v, fecha: new Date().toISOString() });
+      }
+      return v;
+    };
+    $("#peGuardar").onclick = async () => { const v = await guardarTexto(); if (v && p.de(pieza) === "pendiente") await ponEstado("en curso"); toast("Guardado"); pintar(); };
+    $("#peHecha").onclick = async () => { await guardarTexto(); await ponEstado("hecho"); toast("¡Pieza terminada!"); cerrar(); };
+    m.querySelectorAll("[data-ir-pz]").forEach(b => b.onclick = async () => { await guardarTexto(); m.dataset.notas = ""; pieza = b.dataset.irPz; pintar(); m.querySelector(".modal-caja").scrollTop = 0; });
+    m.querySelector(".cerrar").onclick = cerrar;
+  };
+  const cerrar = () => { m.classList.remove("abierto"); m.dataset.notas = ""; m.onclick = null; render(); };
+  m.dataset.notas = "";
+  pintar();
+  m.classList.add("abierto");
+  m.onclick = e => { if (e.target === m) cerrar(); };
 }

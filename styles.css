@@ -101,8 +101,8 @@ button.b.grande{padding:14px 24px;font-size:16px;background:linear-gradient(135d
 button.b.grande:hover{filter:brightness(1.05)}
 button.b.ancho{width:100%;justify-content:center}
 button.b.peq{padding:6px 12px;font-size:13px;border-radius:9px}
-button.b2{background:#efe8d8!important;color:var(--tinta)!important}
-button.b2:hover{background:#e7dec9!important}
+.b2{background:#efe8d8!important;color:var(--tinta)!important}
+.b2:hover{background:#e7dec9!important}
 button.del{background:#f6e3e1!important;color:var(--rojo)!important}
 button.link{display:inline-flex;align-items:center;gap:6px;border:0;background:none;color:var(--suave);font:inherit;font-size:14px;cursor:pointer;padding:4px 0}
 button.link:hover{color:var(--tinta)}
@@ -201,7 +201,7 @@ main > button.link{margin-bottom:14px}
 .siguientes{display:flex;flex-direction:column;gap:8px}
 .sig{display:flex;justify-content:space-between;align-items:center;gap:12px;background:#fbf8f1;border:1px solid var(--linea);border-radius:12px;padding:10px 12px 10px 16px;font-weight:500}
 .piezas{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px}
-.pieza{position:relative;border:1px solid var(--linea);border-radius:12px;padding:10px 12px 10px 30px;background:#fff;cursor:pointer;font-size:14px;transition:.15s;user-select:none}
+.pieza{position:relative;border:1px solid var(--linea);border-radius:12px;padding:10px 12px 10px 30px;background:#fff;cursor:pointer;font:inherit;font-size:14px;text-align:left;color:var(--tinta);transition:.15s}
 .pieza:hover{border-color:var(--oro)}
 .pieza i{position:absolute;left:11px;top:15px;width:10px;height:10px;border-radius:50%;border:2px solid #cfc6b2}
 .pieza small{display:block;color:var(--suave);font-size:12px}
@@ -288,3 +288,30 @@ main > button.link{margin-bottom:14px}
   box-shadow:0 0 0 4px var(--oro2),0 0 0 10px rgba(232,197,111,.18),0 18px 40px rgba(0,0,0,.35)}
 .avatar-xl .ico{width:60px;height:60px}
 @media (max-width:900px){.perfil-hero{flex-direction:column;text-align:center}.avatar-xl{width:120px;height:120px}}
+
+.pieza:hover{transform:translateY(-1px);box-shadow:var(--sombra)}
+/* ---------- guía de 3 pasos ---------- */
+.guia{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:20px}
+.guia>div{display:flex;gap:12px;align-items:flex-start;background:#fff;border:1px solid var(--linea);border-radius:14px;padding:14px 16px}
+.guia b{flex:none;width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,var(--oro2),var(--oro));color:#2a2108;font-size:15px}
+.guia span{font-size:13.5px;color:var(--suave)}
+.guia strong{display:block;color:var(--tinta);font-size:14.5px;margin-bottom:2px}
+/* ---------- editor de pieza ---------- */
+.pieza-editor{width:min(1100px,100%)}
+.pe-cab{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:8px}
+.pe-cab h2{margin:0}
+.pe-estado{display:flex;gap:6px}
+.pe-pasos{display:grid;grid-template-columns:1fr 1.5fr;gap:24px}
+.pe-pasos .paso{display:flex;align-items:center;gap:8px}
+.pe-pasos .paso b{width:24px;height:24px;border-radius:50%;background:var(--noche);color:var(--oro-claro);display:inline-flex;align-items:center;justify-content:center;font-size:12px}
+.pe-botones{display:flex;gap:8px;flex-wrap:wrap}
+.pe-botones a.b{text-decoration:none}
+a.b{background:var(--noche);color:#fff;text-decoration:none;display:inline-flex;align-items:center;gap:8px;border-radius:11px;padding:10px 18px;font-weight:600;font-size:14.5px}
+.pieza-editor details{margin-top:10px;font-size:13px;color:var(--suave)}
+.pieza-editor summary{cursor:pointer}
+.pieza-editor pre{white-space:pre-wrap;font-size:12px;background:#fbf9f4;border:1px solid var(--linea);border-radius:10px;padding:12px;max-height:260px;overflow:auto}
+.pe-texto{min-height:380px;font-size:16px;line-height:1.6;background:#fffdf8}
+.pe-pie{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:10px;margin-top:16px;padding-top:14px;border-top:1px solid var(--linea)}
+.pe-pie>span:last-child{text-align:right}
+.pe-acciones{display:flex;gap:8px}
+@media (max-width:900px){.guia{grid-template-columns:1fr}.pe-pasos{grid-template-columns:1fr}.pe-pie{grid-template-columns:1fr}.pe-pie>span:last-child{text-align:left}.pe-texto{min-height:260px}}
