@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Taller de Libros · Maestra</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600&family=Literata:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header>
+  <h1>Taller de Libros <small>versión maestra</small></h1>
+  <span id="sync" class="sync">Local</span>
+</header>
+<nav id="tabs">
+  <button data-tab="ninos" class="on">Niños</button>
+  <button data-tab="sagas">Sagas</button>
+  <button data-tab="personajes">Personajes</button>
+  <button data-tab="texto">Generador de texto</button>
+  <button data-tab="imagenes">Prompts de imágenes</button>
+  <button data-tab="biblioteca">Biblioteca</button>
+  <button data-tab="ajustes">Ajustes</button>
+</nav>
+<main id="main"></main>
+<div id="toast"></div>
+<script src="seed.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
