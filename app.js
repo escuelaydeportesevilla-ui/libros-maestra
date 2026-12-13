@@ -236,6 +236,26 @@ function repartirImagenes(l, files) {
     toast(`${elegidas.length} imágenes guardadas`); cerrar();
   };
 }
+// Lee las imágenes de un .zip en el navegador (sin librerías: DecompressionStream)
+async function imagenesDeZip(file) {
+  const buf = new Uint8Array(await file.arrayBuffer()), dv = new DataView(buf.buffer);
+  let e = buf.length - 22; while (e >= 0 && dv.getUint32(e, true) !== 0x06054b50) e--;
+  if (e < 0) throw new Error("zip");
+  const total = dv.getUint16(e + 10, true); let p = dv.getUint32(e + 16, true);
+  const tipos = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", gif: "image/gif" }, out = [];
+  for (let i = 0; i < total; i++) {
+    const metodo = dv.getUint16(p + 10, true), tam = dv.getUint32(p + 20, true), nl = dv.getUint16(p + 28, true), xl = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true), loc = dv.getUint32(p + 42, true);
+    const nombre = new TextDecoder().decode(buf.subarray(p + 46, p + 46 + nl)); p += 46 + nl + xl + cl;
+    const ext = (nombre.match(/\.(\w+)$/) || [])[1]?.toLowerCase(), base = nombre.split("/").pop();
+    if (!tipos[ext] || !base || base.startsWith(".") || nombre.includes("__MACOSX")) continue;
+    const ini = loc + 30 + dv.getUint16(loc + 26, true) + dv.getUint16(loc + 28, true), datos = buf.subarray(ini, ini + tam);
+    let bytes = datos;
+    if (metodo === 8) bytes = new Uint8Array(await new Response(new Blob([datos]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).arrayBuffer());
+    else if (metodo !== 0) continue;
+    out.push(new File([bytes], base, { type: tipos[ext] }));
+  }
+  return out;
+}
 async function quitarImagenPieza(l, pieza) {
   const id = idImagen(l, pieza); DB.textos = DB.textos.filter(t => t.id !== id); guardarLocal();
   if (API) try { await api({ action: "delete", tabla: "textos", id }); } catch {}
@@ -398,7 +418,7 @@ function vistaLibro(l) {
         ${si.estado === "Revisión" ? `<button class="b peq" data-estado="Terminado">Marcar como terminado</button>` : ""}
         ${si.estado === "Terminado" ? `<button class="b peq" data-estado="A la venta">Poner a la venta</button><button class="link" data-estado="">Reabrir</button>` : ""}
         ${si.estado === "A la venta" ? `<button class="link" data-estado="Terminado">Retirar de la venta</button>` : ""}</p>`; })()}
-      <p class="acciones"><button class="b grande" id="leer">${ico("catalogo")}${driveId(l.pdf) ? "Leer" : "Ver el libro"}</button> <button class="b b2" id="subirImgs">${ico("imagenes")}Subir imágenes</button><input type="file" id="fileImgs" accept="image/*" multiple hidden> <button class="b b2" id="editar">Editar datos</button> <button class="b del" id="borrarL">Borrar</button></p>
+      <p class="acciones"><button class="b grande" id="leer">${ico("catalogo")}${driveId(l.pdf) ? "Leer" : "Ver el libro"}</button> <button class="b b2" id="subirImgs">${ico("imagenes")}Subir imágenes o zip</button><input type="file" id="fileImgs" accept="image/*,.zip,application/zip" multiple hidden> <button class="b b2" id="editar">Editar datos</button> <button class="b del" id="borrarL">Borrar</button></p>
     </div></section>
   ${l.sinopsis ? `<section class="panel"><h3>La idea</h3><p>${esc(l.sinopsis)}</p></section>` : ""}
   <section class="guia">
@@ -422,7 +442,12 @@ function libroEventos() {
   $("#leer").onclick = () => abrirLectura(l);
   const pt = $("#proponerTit"); if (pt) pt.onclick = () => abrirPieza(l, "Portada");
   $("#subirImgs").onclick = () => $("#fileImgs").click();
-  $("#fileImgs").onchange = e => { const fs = [...e.target.files]; e.target.value = ""; if (fs.length) repartirImagenes(l, fs); };
+  $("#fileImgs").onchange = async e => { let fs = [...e.target.files]; e.target.value = ""; if (!fs.length) return;
+    const zips = fs.filter(f => /\.zip$/i.test(f.name) || f.type.includes("zip"));
+    if (zips.length) { toast("Abriendo el zip…"); try { for (const z of zips) fs.push(...await imagenesDeZip(z)); } catch (err) { return toast("No he podido abrir el zip"); } }
+    fs = fs.filter(f => !zips.includes(f) && /^image\//.test(f.type));
+    if (!fs.length) return toast("No he encontrado imágenes");
+    repartirImagenes(l, fs); };
   $("#editar").onclick = () => { editando.libros = l; LIBRO = null; render(); scrollTo(0, 0); };
   $("#borrarL").onclick = async () => { if (!confirm("¿Borrar este libro?")) return; DB.libros = DB.libros.filter(x => x.id !== l.id); guardarLocal(); LIBRO = null; render(); if (API) try { await api({ action: "delete", tabla: "libros", id: l.id }); } catch (e) { estado("Error al borrar", "err"); } };
   $("#main").querySelectorAll("[data-estado]").forEach(b => b.onclick = async () => { const n = { ...l, estado: b.dataset.estado }; if (!n.estado) n.estado = situacion({ ...l, estado: "" }).estado; await guardar("libros", n); render(); });
@@ -831,7 +856,7 @@ async function instalar() { if (!INSTALAR) return; INSTALAR.prompt(); await INST
 if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 
 // ---------- actualizaciones: nueva versión de la app y datos frescos de la Sheet ----------
-const APP_V = "16"; // súbelo junto con version.json en cada publicación
+const APP_V = "17"; // súbelo junto con version.json en cada publicación
 async function comprobarVersion() {
   try {
     const j = await (await fetch("version.json?t=" + Date.now(), { cache: "no-store" })).json();
