@@ -400,11 +400,9 @@ Entrega una versión final lista para maquetar y una alternativa más corta (60-
   [/^(Capítulo|Módulo|Unidad) \d+/, () => "Escribe esta pieza completa siguiendo el criterio editorial del tipo de libro, con título propio."],
   [/^Prompts de imágenes/, () => "Prepara una lista de 15 escenas para ilustrar (portada, contraportada, una por capítulo y extras), una línea cada una."]
 ];
-function promptPieza(l, pieza) {
+function contextoLibro(l) {
   const t = TIPOS_LIBRO[l.tipo] || TIPOS_LIBRO.cuento, a = DB.autores.find(x => x.id === l.autor) || {};
   const s = DB.sagas.find(x => x.id === l.saga);
-  const fn = (PAUTAS_PIEZA.find(([re]) => re.test(pieza)) || [, () => "Escribe esta pieza del libro siguiendo el criterio editorial."])[1];
-  const pauta = fn(l, t, a);
   return `Eres un editor y autor de libros educativos en español de España, del ámbito del deporte, el ocio y el tiempo libre.
 
 LIBRO: «${l.titulo}»${l.lema ? ` — ${l.lema}` : ""}${l.titulo_auto ? " (título provisional)" : ""}
@@ -414,10 +412,15 @@ Estilo de página: ${ESTILOS_PAGINA[l.estilo] || l.estilo}
 Extensión prevista: ${l.capitulos || t.capitulos} capítulos o módulos
 Idea o sinopsis: ${l.sinopsis || "(sin sinopsis aún)"}
 ${s ? `Saga: ${s.titulo}. Mensaje: ${s.mensaje}. Trama común: ${s.trama}\n` : ""}${l.normativa ? `Normativa de referencia indicada por el autor:\n${l.normativa}\n` : ""}${a.nombre ? `Autor: ${a.nombre}${a.titulacion ? ", " + a.titulacion : ""}${a.experiencia ? ". Experiencia: " + a.experiencia : ""}\n` : ""}
-CRITERIO EDITORIAL DE ESTE TIPO DE LIBRO: ${t.cierre}
+CRITERIO EDITORIAL DE ESTE TIPO DE LIBRO: ${t.cierre}`;
+}
+function promptPieza(l, pieza) {
+  const t = TIPOS_LIBRO[l.tipo] || TIPOS_LIBRO.cuento, a = DB.autores.find(x => x.id === l.autor) || {};
+  const fn = (PAUTAS_PIEZA.find(([re]) => re.test(pieza)) || [, () => "Escribe esta pieza del libro siguiendo el criterio editorial."])[1];
+  return `${contextoLibro(l)}
 
 PIEZA A ESCRIBIR: ${pieza}
-${pauta}`;
+${fn(l, t, a)}`;
 }
 
 // Ilustración: libro abierto con estrellas e ideas que salen de él
@@ -539,130 +542,152 @@ VISTAS.personajes = () => {
 };
 VISTAS.personajes_on = () => fichaEventos("personajes", "p");
 
-// ---------- Generador de texto ----------
-const TIPOS = {
-  personaje: ["Personaje", "Crea un personaje nuevo para la historia: nombre, cómo es, qué quiere, qué le da miedo, cómo habla, y qué relación tiene con el protagonista. Debe encajar con el mensaje de la saga."],
+// ---------- Generador de texto (trabaja sobre el libro elegido) ----------
+const narrativo = l => ["cuento", "juvenil"].includes(l.tipo);
+const TIPOS = { // libros de ficción
+  personaje: ["Personaje", "Crea un personaje nuevo para la historia: nombre, cómo es, qué quiere, qué le da miedo, cómo habla, y qué relación tiene con el protagonista. Debe encajar con el mensaje del libro."],
   ambiente: ["Ambiente", "Describe un lugar de la historia con detalle sensorial (qué se ve, se oye, se huele), su peligro o misterio y por qué importa para la trama. Propón 3 opciones distintas."],
-  problema: ["Situación problema", "Propón 3 situaciones problema para un capítulo propio del protagonista. Cada una debe obligarle a usar su don u objeto favorito y poner a prueba el valor a trabajar, sin soluciones fáciles."],
-  desenlace: ["Desenlace", "Propón 3 desenlaces posibles para la situación indicada. Que el protagonista resuelva gracias a su valor y no por suerte, y que conecte con el mensaje de la saga."],
-  anecdota: ["Anécdota / eco del pasado", "Inventa 3 anécdotas del pasado compartido entre el protagonista y el adulto protagonista (un «eco») que puedan aparecer en la historia como recuerdo, con un detalle concreto, divertido o tierno."],
-  reflexion: ["Reflexión del guía", "Escribe 3 reflexiones breves (una o dos frases) del personaje guía para cerrar el capítulo indicado. Que inviten a pensar, sin moralina."],
-  capitulo: ["Capítulo completo", "Escribe el capítulo indicado completo, con título, y termina con «Reflexión del guía» en cursiva."],
-  preguntas: ["Preguntas para pensar", "Escribe 8 «Preguntas para pensar» sobre el libro. Cada una con una nota del personaje sabio, adaptada a la edad, que no da la respuesta sino otra forma de verlo."],
-  dedicatoria: ["Dedicatoria", "Escribe 3 dedicatorias de papá y mamá: cariñosas, algo bobitas, que inviten a pensar. Una cuarta versión general para la edición comercial, sin nombres reales."],
-  guia: ["Guía para adultos", "Escribe el esquema de una guía para adultos que acompañe a esta saga: cómo leerla con los niños, qué conversación abrir en cada capítulo, actividades en familia y señales de que el mensaje ha llegado."]
+  problema: ["Situación problema", "Propón 3 situaciones problema para el capítulo indicado. Cada una debe poner a prueba al protagonista y el valor a trabajar, sin soluciones fáciles."],
+  desenlace: ["Desenlace", "Propón 3 desenlaces posibles para la situación indicada. Que el protagonista resuelva gracias a su valor y no por suerte, y que conecte con el mensaje del libro."],
+  anecdota: ["Anécdota", "Inventa 3 anécdotas o recuerdos que puedan aparecer en la historia, con un detalle concreto, divertido o tierno."],
+  reflexion: ["Reflexión final", "Escribe 3 reflexiones breves (una o dos frases) para cerrar el capítulo indicado. Que inviten a pensar, sin moralina."],
+  capitulo: ["Capítulo completo", "Escribe el capítulo indicado completo, con título, y termina con una reflexión breve que invite a pensar."],
+  dialogo: ["Escena con diálogo", "Escribe una escena viva con diálogo entre los personajes indicados, que haga avanzar la historia."]
+};
+const TIPOS_TEC = { // manuales y guías
+  desarrollar: ["Desarrollar un apartado", "Desarrolla el apartado indicado con rigor y lenguaje claro: introducción breve, contenido organizado con subtítulos, un recuadro «Recuerda» y, si encaja, una tabla."],
+  caso: ["Caso práctico", "Propón 2 casos prácticos realistas para el módulo indicado (situación, preguntas para el alumnado y solución comentada), basados en actividades reales de ocio y tiempo libre."],
+  actividad: ["Actividad o dinámica", "Diseña 3 actividades o dinámicas listas para usar: objetivo, edades, número de participantes, material, duración, desarrollo paso a paso, variantes y seguridad."],
+  autoevaluacion: ["Autoevaluación", "Escribe una autoevaluación del módulo indicado: 10 preguntas tipo test con 4 opciones, 2 preguntas abiertas y las soluciones al final."],
+  ficha: ["Ficha o recuadro", "Crea una ficha resumen de una página del tema indicado: ideas clave, errores frecuentes, consejos para el monitor y una frase para recordar."],
+  esquema: ["Esquema del módulo", "Propón el esquema detallado del módulo indicado: objetivos, apartados y subapartados, casos prácticos y actividades previstos, y su relación con la normativa."],
+  consejo: ["Consejos prácticos", "Escribe 8 consejos prácticos y cercanos sobre el tema indicado, sin entrar en psicología aplicada, cada uno con un ejemplo concreto."],
+  glosario: ["Términos clave", "Define los términos clave del tema indicado con lenguaje claro (15 como máximo)."]
+};
+const TIPOS_COMUNES = {
+  mejorar: ["Revisar y mejorar un texto", "Revisa el texto que pego a continuación: corrige errores, mejora la claridad y el ritmo y adáptalo al destinatario, sin cambiar el contenido. Devuelve el texto final y una lista breve de cambios."],
+  resumir: ["Resumir", "Resume el texto que pego a continuación en un máximo de 150 palabras, para el destinatario del libro."],
+  libre: ["Encargo libre", "Haz lo que indico en las notas, siguiendo el criterio editorial del libro."]
 };
 const pautaEdad = e => e <= 7 ? "Frases cortas, vocabulario sencillo, mucha repetición rítmica, humor tierno, nada de miedo real. Unas 900-1.200 palabras por capítulo."
   : e <= 9 ? "Frases variadas, vocabulario rico pero claro, humor y aventura, algo de tensión que se resuelve. Unas 1.400-1.800 palabras por capítulo."
   : "Narración más madura, diálogos con matices, emociones complejas, tensión real y épica. Unas 1.800-2.400 palabras por capítulo.";
+const edadDe = l => { const m = String(l.destinatario || "").match(/(\d{1,2})/); return m ? Number(m[1]) : 9; };
+const librosOrden = () => [...DB.libros].sort((a, b) => (MANUALES.includes(a.estado) ? 1 : 0) - (MANUALES.includes(b.estado) ? 1 : 0));
+const libroSel = id => DB.libros.find(x => x.id === id) || librosOrden()[0];
+const tiposDe = l => ({ ...(narrativo(l) ? TIPOS : TIPOS_TEC), ...TIPOS_COMUNES });
 
-let GEN = { tipo: "problema" };
+let GEN = {};
 VISTAS.texto = () => {
-  const n = DB.ninos.find(x => x.id === GEN.nino) || DB.ninos[0] || {};
+  const l = libroSel(GEN.libro);
+  if (!l) return `<div class="cabecera"><div><p class="eyebrow">Crear</p><h2>Generador de texto</h2></div></div><p class="muted">Crea primero un libro con «Tengo una idea».</p>`;
+  const tipos = tiposDe(l); if (!tipos[GEN.tipo]) GEN.tipo = Object.keys(tipos)[0];
+  const piezas = piezasDeLibro(l), nar = narrativo(l);
   return `<div class="cabecera"><div><p class="eyebrow">Crear</p><h2>Generador de texto</h2></div></div>
-  <p class="muted">Rellena y pulsa «Crear prompt». Cópialo en Claude, y guarda el resultado en la Biblioteca.</p>
-  <div class="panel">
-    <div class="chips">${Object.entries(TIPOS).map(([k, [t]]) => `<span class="chip${GEN.tipo === k ? " on" : ""}" data-tipo="${k}">${t}</span>`).join("")}</div>
-    <form id="g"><div class="row">
-      ${selector("nino", "Niño protagonista", DB.ninos.map(x => [x.id, `${x.nombre} (${x.edad})`]), n.id)}
-      ${campo("edad", "Edad del lector", GEN.edad || n.edad || 9, "number")}
-      ${campo("capitulo", "Capítulo (si aplica)", GEN.capitulo || "")}
-    </div>
-    <label>Narración ↔ diálogo: <b id="nd-v">${GEN.dialogo ?? 40}% diálogo</b><input type="range" name="dialogo" min="0" max="100" step="10" value="${GEN.dialogo ?? 40}"></label>
-    ${campo("notas", "Notas o idea concreta (opcional)", GEN.notas || "", "area")}
-    <label><input type="checkbox" name="comercial" style="display:inline;width:auto"${GEN.comercial ? " checked" : ""}> Edición comercial (nombres neutros)</label>
-    <button class="b">Crear prompt</button></form>
-  </div>
-  ${GEN.salida ? `<div class="panel"><h3>Prompt</h3><textarea class="out" id="out">${esc(GEN.salida)}</textarea>
-    <p><button class="b" id="copiar">Copiar</button> <button class="b b2" id="guardarP">Guardar prompt en la biblioteca</button></p>
-    <h3>Resultado (pega aquí lo que te devuelva Claude)</h3><textarea id="res" style="min-height:160px"></textarea>
-    <p><button class="b" id="guardarR">Guardar resultado en la biblioteca</button></p></div>` : ""}`;
+  <p class="muted">Elige el libro y qué necesitas. El encargo lleva ya los datos del libro y su criterio editorial: cópialo en Claude y guarda aquí la respuesta.</p>
+  <form id="g" class="panel">
+    <div class="row">${selector("libro", "Libro", librosOrden().map(x => [x.id, x.titulo + (MANUALES.includes(x.estado) ? " (terminado)" : "")]), l.id)}
+      ${selector("pieza", nar ? "Capítulo o pieza" : "Módulo o pieza", [["", "— Todo el libro —"], ...piezas.map(p => [p, p])], GEN.pieza || "")}</div>
+    <p class="paso">¿Qué necesitas?</p>
+    <div class="chips">${Object.entries(tipos).map(([k, [t]]) => `<span class="chip${GEN.tipo === k ? " on" : ""}" data-tipo="${k}">${t}</span>`).join("")}</div>
+    <p class="muted" style="margin-top:6px">${esc(tipos[GEN.tipo][1])}</p>
+    ${nar ? `<div class="row">${campo("edad", "Edad del lector", GEN.edad || edadDe(l), "number")}<label>Narración ↔ diálogo: <b id="nd-v">${GEN.dialogo ?? 40}% diálogo</b><input type="range" name="dialogo" min="0" max="100" step="10" value="${GEN.dialogo ?? 40}"></label></div>` : ""}
+    ${campo("notas", ["mejorar", "resumir"].includes(GEN.tipo) ? "Pega aquí el texto" : "Tu idea o indicaciones (tema, apartado, enfoque…)", GEN.notas || "", "area")}
+    <button class="b">Crear encargo</button></form>
+  ${GEN.salida ? `<div class="panel"><h3>Encargo para Claude</h3><textarea class="out" id="out">${esc(GEN.salida)}</textarea>
+    <p><button class="b" id="copiar">${ico("copiar")}Copiar encargo</button> <a class="b b2" href="https://claude.ai/new" target="_blank" rel="noopener">Abrir Claude</a></p>
+    <h3>Respuesta de Claude</h3><textarea id="res" style="min-height:180px" placeholder="Pega aquí lo que te devuelva Claude"></textarea>
+    <p><button class="b" id="guardarR">Guardar en la biblioteca</button>${GEN.pieza ? ` <button class="b b2" id="guardarPz">Añadir al texto de «${esc(GEN.pieza)}»</button>` : ""}</p></div>` : ""}`;
 };
 VISTAS.texto_on = () => {
-  $("#main").querySelectorAll("[data-tipo]").forEach(c => c.onclick = () => { Object.assign(GEN, leer($("#g")), { tipo: c.dataset.tipo, salida: "" }); render(); });
-  const r = $("[name=dialogo]"); r.oninput = () => $("#nd-v").textContent = r.value + "% diálogo";
-  $("[name=nino]").onchange = e => { GEN.nino = e.target.value; GEN.edad = (DB.ninos.find(x => x.id === GEN.nino) || {}).edad; render(); };
-  $("#g").onsubmit = e => { e.preventDefault(); const f = leer(e.target); Object.assign(GEN, f, { comercial: !!f.comercial, salida: promptTexto(f) }); render(); };
+  const f = $("#g"); if (!f) return;
+  const guardaForm = () => Object.assign(GEN, leer(f));
+  $("[name=libro]").onchange = e => { GEN = { libro: e.target.value }; render(); };
+  $("[name=pieza]").onchange = () => { guardaForm(); GEN.salida = ""; };
+  $("#main").querySelectorAll("[data-tipo]").forEach(c => c.onclick = () => { guardaForm(); GEN.tipo = c.dataset.tipo; GEN.salida = ""; render(); });
+  const r = $("[name=dialogo]"); if (r) r.oninput = () => $("#nd-v").textContent = r.value + "% diálogo";
+  f.onsubmit = e => { e.preventDefault(); guardaForm(); GEN.salida = promptTexto(); render(); $("#out").scrollIntoView({ behavior: "smooth", block: "center" }); };
   if (GEN.salida) {
-    $("#copiar").onclick = () => { navigator.clipboard.writeText($("#out").value); toast("Copiado"); };
-    const meta = () => { const n = DB.ninos.find(x => x.id === GEN.nino) || {}; return { saga: n.saga, nino: n.id, tipo: TIPOS[GEN.tipo][0], titulo: `${TIPOS[GEN.tipo][0]} · ${n.nombre || ""}${GEN.capitulo ? " · cap. " + GEN.capitulo : ""}` }; };
-    $("#guardarP").onclick = () => guardar("textos", { id: uid("t"), ...meta(), clase: "prompt", contenido: $("#out").value, fecha: new Date().toISOString() });
-    $("#guardarR").onclick = () => { const v = $("#res").value.trim(); if (!v) return toast("Pega primero el resultado"); guardar("textos", { id: uid("t"), ...meta(), clase: "texto", contenido: v, fecha: new Date().toISOString() }); };
+    const l = libroSel(GEN.libro), tipo = tiposDe(l)[GEN.tipo][0];
+    $("#copiar").onclick = () => { navigator.clipboard.writeText($("#out").value); toast("Encargo copiado: pégalo en Claude"); };
+    $("#guardarR").onclick = async () => { const v = $("#res").value.trim(); if (!v) return toast("Pega primero la respuesta");
+      await guardar("textos", { id: uid("t"), libro: l.id, saga: l.saga || "", nino: "", tipo, clase: "nota", titulo: `${tipo}${GEN.pieza ? " · " + GEN.pieza : ""} · ${l.titulo}`, contenido: v, fecha: new Date().toISOString() }); };
+    const gp = $("#guardarPz"); if (gp) gp.onclick = async () => { const v = $("#res").value.trim(); if (!v) return toast("Pega primero la respuesta");
+      const previo = textoPieza(l, GEN.pieza);
+      await guardar("textos", previo ? { ...previo, contenido: previo.contenido.trim() + "\n\n" + v, fecha: new Date().toISOString() } : { id: uid("t"), libro: l.id, saga: l.saga || "", nino: "", tipo: GEN.pieza, clase: "texto", titulo: `${GEN.pieza} · ${l.titulo}`, contenido: v, fecha: new Date().toISOString() });
+      const la = DB.libros.find(x => x.id === l.id), st = leerPiezas(la); if ((st[GEN.pieza] || "pendiente") === "pendiente") await guardar("libros", { ...la, piezas_estado: JSON.stringify({ ...st, [GEN.pieza]: "en curso" }) }, true);
+      toast(`Añadido al final de «${GEN.pieza}»`); };
   }
 };
+function promptTexto() {
+  const l = libroSel(GEN.libro), tipo = tiposDe(l)[GEN.tipo], nar = narrativo(l);
+  const ninos = l.saga ? DB.ninos.filter(n => n.saga === l.saga) : [], pers = l.saga ? DB.personajes.filter(p => p.saga === l.saga) : [];
+  const previo = GEN.pieza ? textoPieza(l, GEN.pieza) : null;
+  const dlg = Number(GEN.dialogo ?? 40);
+  return `${contextoLibro(l)}
+${ninos.length ? "\nPROTAGONISTAS: " + ninos.map(n => `${n.nombre} (${n.rol || ""}${n.edad ? ", " + n.edad + " años" : ""}${n.objeto ? ", " + n.objeto : ""})`).join("; ") : ""}${pers.length ? "\nPERSONAJES: " + pers.map(p => `${p.nombre} (${p.papel})`).join("; ") : ""}
+${nar ? `\nLECTOR: ${GEN.edad || edadDe(l)} años. ${pautaEdad(Number(GEN.edad || edadDe(l)))}\nProporción: aproximadamente ${100 - dlg}% narración y ${dlg}% diálogo.` : ""}
+${GEN.pieza ? `\nPARTE DEL LIBRO: ${GEN.pieza}` : ""}${previo && !["mejorar", "resumir"].includes(GEN.tipo) ? `\nLo que ya tengo escrito de esta parte (tenlo en cuenta y no lo repitas):\n«${previo.contenido.slice(0, 2500)}${previo.contenido.length > 2500 ? "…" : ""}»` : ""}
 
-function promptTexto(f) {
-  const n = DB.ninos.find(x => x.id === f.nino) || {};
-  const s = DB.sagas.find(x => x.id === n.saga) || {};
-  const otros = DB.ninos.filter(x => x.saga === s.id && x.id !== n.id);
-  const pers = DB.personajes.filter(p => p.saga === s.id);
-  const nom = p => f.comercial ? (p.comercial || p.nombre) : p.nombre;
-  const dlg = Number(f.dialogo);
-  const tipo = TIPOS[GEN.tipo];
-  return `Eres un autor de literatura infantil en español de España. Vamos a trabajar en un libro personalizado.
-
-SAGA: «${s.titulo || ""}»
-Mensaje de fondo: ${s.mensaje || ""}
-Trama común: ${s.trama || ""}
-Lema: ${s.lema || ""}
-Estructura: ${s.estructura || ""} (${s.capitulos || 12} capítulos; comunes: ${s.comunes || ""})
-Ambientación: ${s.ambientacion || ""}
-Personaje guía: ${s.guia || ""}
-Personaje sabio: ${s.sabio || ""}
-
-PROTAGONISTA: ${f.comercial ? "(nombre neutro a elegir)" : n.nombre}, ${n.edad} años. Es ${n.rol || ""}.
-Gustos: ${n.gustos || ""}
-Objeto o compañero favorito: ${n.objeto || ""}
-Valor a trabajar: ${n.valor || ""}
-${otros.length ? "Otros protagonistas de la saga: " + otros.map(o => `${f.comercial ? o.rol : o.nombre} (${o.rol}, ${o.edad} años, ${o.objeto})`).join("; ") : ""}
-${pers.length ? "Personajes secundarios: " + pers.map(p => `${nom(p)} (${p.papel})`).join("; ") : ""}
-
-LECTOR: ${f.edad} años. ${pautaEdad(Number(f.edad))}
-Proporción: aproximadamente ${100 - dlg}% narración y ${dlg}% diálogo.
-${f.comercial ? "EDICIÓN COMERCIAL: no uses ningún nombre real; usa los nombres comerciales y «alguien de tu familia» en lugar de «papá o mamá».\n" : ""}${f.capitulo ? "Capítulo: " + f.capitulo + "\n" : ""}
-TAREA (${tipo[0]}): ${tipo[1]}
-${f.notas ? "\nIdea o indicaciones: " + f.notas : ""}`.replace(/\n{3,}/g, "\n\n");
+ENCARGO (${tipo[0]}): ${tipo[1]}
+${GEN.notas ? `\n${["mejorar", "resumir"].includes(GEN.tipo) ? "TEXTO:" : "INDICACIONES DEL AUTOR:"}\n${GEN.notas}` : ""}`.replace(/\n{3,}/g, "\n\n");
 }
 
-// ---------- Prompts de imágenes ----------
+// ---------- Prompts de imágenes (por libro) ----------
+const ESTILOS_IMG = {
+  ...ESTILOS,
+  "ilustración editorial": "modern editorial illustration: clean shapes, limited warm palette, subtle textures, friendly people of diverse ages, clear storytelling composition, no text or lettering",
+  "plano técnico / infografía": "flat vector infographic style: simple geometric shapes, clear icons, generous white space, consistent line weight, educational and professional look, no text or lettering",
+  "fotografía realista": "realistic documentary photograph: natural light, authentic outdoor leisure and sports setting in Spain, candid moment, shallow depth of field, no text, no logos, no identifiable minors' faces in close-up"
+};
+const estiloPorDefecto = l => l.estilo === "infantil" ? "acuarela suave" : l.estilo === "tecnico" ? "ilustración editorial" : "ilustración editorial";
+const IAS = {
+  generica: ["Cualquier IA", (t, f) => `${t} Aspect ratio ${f}.`],
+  midjourney: ["Midjourney", (t, f) => `${t} --ar ${f} --style raw --no text, letters, watermark`],
+  chatgpt: ["ChatGPT / DALL·E", (t, f) => `Create an image. ${t} Format: ${f === "1:1" ? "square" : f === "2:3" ? "portrait" : "landscape"}. Do not include any text.`],
+  leonardo: ["Leonardo / Firefly", (t, f) => `${t} Aspect ratio ${f}. Negative prompt: text, letters, watermark, deformed hands, extra fingers.`]
+};
 let IMG = {};
-const escenasBase = n => ["Portada: el protagonista en su momento más heroico, con su objeto favorito, fondo temático de la saga",
-  "Contraportada: escena tranquila del grupo, mismo estilo que la portada",
-  ...Array.from({ length: 12 }, (_, i) => `Capítulo ${i + 1}: `), "Extra: "].join("\n");
+const escenasDeLibro = l => piezasDeLibro(l).filter(p => /^(Portada|Contraportada|Capítulo|Módulo|Unidad)/.test(p)).map(p => {
+  const tx = textoPieza(l, p), tit = tx ? (tx.contenido.split("\n").find(x => x.trim()) || "").replace(/^#+\s*/, "").slice(0, 80) : "";
+  return `${p}: ${p === "Portada" ? `imagen principal del libro «${l.titulo}»${l.lema ? " (" + l.lema + ")" : ""}, que transmita su idea: ${String(l.sinopsis || "").slice(0, 140)}` : p === "Contraportada" ? "escena tranquila y cercana, mismo estilo que la portada" : tit ? "escena clave de «" + tit + "»" : ""}`;
+}).join("\n");
 VISTAS.imagenes = () => {
-  const n = DB.ninos.find(x => x.id === IMG.nino) || DB.ninos[0] || {};
-  const pers = DB.personajes.filter(p => p.saga === n.saga);
-  const otros = DB.ninos.filter(x => x.saga === n.saga && x.id !== n.id);
+  const l = libroSel(IMG.libro);
+  if (!l) return `<div class="cabecera"><div><p class="eyebrow">Crear</p><h2>Prompts de imágenes</h2></div></div><p class="muted">Crea primero un libro con «Tengo una idea».</p>`;
+  const fijosSaga = l.saga ? [...DB.ninos.filter(n => n.saga === l.saga), ...DB.personajes.filter(p => p.saga === l.saga)].filter(p => p.aspecto).map(p => `${p.nombre}: ${p.aspecto}`).join("\n") : "";
   return `<div class="cabecera"><div><p class="eyebrow">Crear</p><h2>Prompts de imágenes</h2></div></div>
-  <p class="muted">Una escena por línea (como «Capítulo 3: …»). Puedes escribirlas en español; los rasgos fijos y el estilo se añaden en inglés a cada texto.</p>
+  <p class="muted">Elige el libro. Escribe una escena por línea («Módulo 3: monitores preparando una gymkana»), en español. El estilo y los personajes fijos se añaden en inglés a cada prompt.</p>
   <form class="panel" id="g">
-    <div class="row">${selector("nino", "Libro de", DB.ninos.map(x => [x.id, x.nombre]), n.id)}
-      ${selector("estilo", "Estilo", Object.keys(ESTILOS).map(k => [k, k]), IMG.estilo || n.estilo)}
-      ${selector("formato", "Formato", [["16:9", "Apaisado 16:9"], ["3:2", "3:2"], ["1:1", "Cuadrado"], ["2:3", "Vertical 2:3"]], IMG.formato || "16:9")}</div>
-    <label>Personajes que pueden salir (sus rasgos se fijan en cada texto)</label>
-    <div class="chips">${[n, ...otros, ...pers].map(p => `<label class="chip"><input type="checkbox" name="pj" value="${p.id}" style="display:inline;width:auto;margin:0 4px 0 0" ${!IMG.pj || IMG.pj.includes(p.id) ? "checked" : ""}>${esc(p.nombre)}</label>`).join("")}</div>
-    ${campo("escenas", "Escenas", IMG.escenas || escenasBase(n), "area")}
-    <button class="b">Crear prompts</button>
+    <div class="row">${selector("libro", "Libro", librosOrden().map(x => [x.id, x.titulo]), l.id)}
+      ${selector("estilo", "Estilo", Object.keys(ESTILOS_IMG).map(k => [k, k]), IMG.estilo || estiloPorDefecto(l))}</div>
+    <div class="row">${selector("ia", "Para qué IA", Object.entries(IAS).map(([k, [n]]) => [k, n]), IMG.ia || "generica")}
+      ${selector("formato", "Formato", [["3:2", "Apaisado 3:2"], ["16:9", "Panorámico 16:9"], ["1:1", "Cuadrado"], ["2:3", "Vertical 2:3 (portada)"]], IMG.formato || "3:2")}</div>
+    ${campo("fijos", "Personajes o elementos que se repiten (uno por línea: «Nombre: cómo es»)", IMG.fijos ?? fijosSaga, "area")}
+    ${campo("ambiente", "Ambiente general del libro (opcional)", IMG.ambiente ?? (narrativo(l) ? "" : "actividades de ocio y tiempo libre al aire libre en Andalucía: campamentos, juegos, naturaleza, grupos de niños y jóvenes con sus monitores"))}
+    ${campo("escenas", "Escenas (una por línea)", IMG.escenas ?? escenasDeLibro(l), "area")}
+    <p><button class="b">Crear prompts</button> <button type="button" class="b b2" id="pedirEscenas">${ico("chispa")}Pedir escenas a Claude</button></p>
   </form>
-  ${IMG.salida ? `<div class="panel"><p><button class="b" id="copiarT">Copiar todos</button> <button class="b b2" id="guardarT">Guardar en la biblioteca</button></p>
+  ${IMG.salida ? `<div class="panel"><p><button class="b" id="copiarT">Copiar todos</button> <button class="b b2" id="guardarT">Guardar en el libro</button></p>
     ${IMG.salida.map((p, i) => `<div class="prompt"><b>${esc(p.titulo)}</b> <button class="b b2" data-cp="${i}" style="padding:3px 10px;font-size:12px">Copiar</button><pre>${esc(p.texto)}</pre></div>`).join("")}</div>` : ""}`;
 };
 VISTAS.imagenes_on = () => {
-  $("[name=nino]").onchange = e => { IMG = { nino: e.target.value }; render(); };
-  $("[name=escenas]").style.minHeight = "260px";
-  $("#g").onsubmit = e => {
-    e.preventDefault();
-    const fd = new FormData(e.target);
-    IMG = { nino: fd.get("nino"), estilo: fd.get("estilo"), formato: fd.get("formato"), pj: fd.getAll("pj"), escenas: fd.get("escenas") };
-    const todos = [...DB.ninos, ...DB.personajes];
-    const fijos = IMG.pj.map(id => todos.find(x => x.id === id)).filter(p => p && p.aspecto);
-    const lineas = IMG.escenas.split("\n").map(l => l.trim()).filter(l => /:\s*\S/.test(l));
-    IMG.salida = lineas.map(l => {
-      const [titulo, ...resto] = l.split(":");
-      const escena = resto.join(":").trim();
-      const mencion = fijos.filter(p => escena.toLowerCase().includes(p.nombre.toLowerCase()));
-      const usar = mencion.length ? mencion : fijos;
-      return { titulo: titulo.trim(), texto: `Scene: ${escena}. Characters: ${usar.map(p => `${p.nombre}: ${p.aspecto}`).join(". ")}. Style: ${ESTILOS[IMG.estilo]}. Aspect ratio ${IMG.formato}.` };
+  const f = $("#g"); if (!f) return;
+  const guardaForm = () => Object.assign(IMG, leer(f));
+  $("[name=libro]").onchange = e => { IMG = { libro: e.target.value }; render(); };
+  $("[name=escenas]").style.minHeight = "240px";
+  $("#pedirEscenas").onclick = () => { guardaForm(); const l = libroSel(IMG.libro);
+    navigator.clipboard.writeText(`${contextoLibro(l)}\n\nENCARGO: Propón las ilustraciones del libro: portada, contraportada, una por cada capítulo o módulo y 3 extras. Una por línea, con el formato «Pieza: descripción visual concreta de la escena» (quién aparece, qué hace, dónde, momento del día), en español y sin texto dentro de la imagen.${IMG.ambiente ? "\nAmbiente general: " + IMG.ambiente : ""}`);
+    toast("Encargo copiado: pega en «Escenas» lo que te devuelva Claude"); };
+  f.onsubmit = e => {
+    e.preventDefault(); guardaForm();
+    const fijos = String(IMG.fijos || "").split("\n").map(x => x.split(":")).filter(x => x.length > 1 && x[1].trim()).map(([n, ...d]) => ({ nombre: n.trim(), aspecto: d.join(":").trim() }));
+    const lineas = String(IMG.escenas || "").split("\n").map(x => x.trim()).filter(x => /:\s*\S/.test(x));
+    IMG.salida = lineas.map(x => {
+      const [titulo, ...resto] = x.split(":"), escena = resto.join(":").trim();
+      const usar = fijos.filter(p => escena.toLowerCase().includes(p.nombre.toLowerCase()));
+      const base = `Scene: ${escena}.${IMG.ambiente ? " Setting: " + IMG.ambiente + "." : ""}${usar.length ? " Characters: " + usar.map(p => `${p.nombre}: ${p.aspecto}`).join(". ") + "." : ""} Style: ${ESTILOS_IMG[IMG.estilo]}.`;
+      return { titulo: titulo.trim(), texto: IAS[IMG.ia || "generica"][1](base, /^Portada/.test(titulo) ? "2:3" : IMG.formato) };
     });
     render();
   };
@@ -670,7 +695,8 @@ VISTAS.imagenes_on = () => {
     const todo = () => IMG.salida.map(p => `## ${p.titulo}\n${p.texto}`).join("\n\n");
     $("#copiarT").onclick = () => { navigator.clipboard.writeText(todo()); toast("Copiados"); };
     $("#main").querySelectorAll("[data-cp]").forEach(b => b.onclick = () => { navigator.clipboard.writeText(IMG.salida[b.dataset.cp].texto); toast("Copiado"); });
-    $("#guardarT").onclick = () => { const n = DB.ninos.find(x => x.id === IMG.nino) || {}; guardar("textos", { id: uid("t"), saga: n.saga, nino: n.id, tipo: "Prompts de imágenes", clase: "prompt", titulo: `Imágenes · ${n.nombre} · ${IMG.estilo}`, contenido: todo(), fecha: new Date().toISOString() }); };
+    $("#guardarT").onclick = async () => { const l = libroSel(IMG.libro);
+      await guardar("textos", { id: uid("t"), libro: l.id, saga: l.saga || "", nino: "", tipo: "Prompts de imágenes", clase: "prompt", titulo: `Imágenes · ${l.titulo} · ${IMG.estilo}`, contenido: todo(), fecha: new Date().toISOString() }); };
   }
 };
 
@@ -721,7 +747,7 @@ async function instalar() { if (!INSTALAR) return; INSTALAR.prompt(); await INST
 if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 
 // ---------- actualizaciones: nueva versión de la app y datos frescos de la Sheet ----------
-const APP_V = "11"; // súbelo junto con version.json en cada publicación
+const APP_V = "12"; // súbelo junto con version.json en cada publicación
 async function comprobarVersion() {
   try {
     const j = await (await fetch("version.json?t=" + Date.now(), { cache: "no-store" })).json();
