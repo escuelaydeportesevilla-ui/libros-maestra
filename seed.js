@@ -1,5 +1,5 @@
 // Los datos (sagas, niños, personajes, textos) viven en la Google Sheet; aquí no va nada personal.
-window.SEED = { sagas: [], ninos: [], personajes: [], textos: [] };
+window.SEED = { libros: [], autores: [], sagas: [], ninos: [], personajes: [], textos: [] };
 
 // Estilos de ilustración por edad (texto para el generador de imágenes)
 window.ESTILOS = {

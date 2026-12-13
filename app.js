@@ -1,14 +1,15 @@
 // Taller de Libros · versión maestra
 // Datos en localStorage; si hay URL de Apps Script en Ajustes, se sincroniza con la Google Sheet.
 
-const TABLAS = ["sagas", "ninos", "personajes", "textos"];
+const TABLAS = ["libros", "autores", "sagas", "ninos", "personajes", "textos"];
 const LS = "taller-libros-v1";
 const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const uid = p => p + "_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
-let DB = { sagas: [], ninos: [], personajes: [], textos: [] };
+let DB = { libros: [], autores: [], sagas: [], ninos: [], personajes: [], textos: [] };
 let API = localStorage.getItem(LS + "-api") || "";
+let CLAVE = localStorage.getItem(LS + "-clave") || "";
 
 // ---------- almacenamiento ----------
 function guardarLocal() { localStorage.setItem(LS, JSON.stringify(DB)); }
@@ -17,7 +18,7 @@ function toast(t) { const el = $("#toast"); el.textContent = t; el.classList.add
 
 async function api(body) {
   // text/plain evita la petición previa CORS con Apps Script
-  const r = await fetch(API, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(body) });
+  const r = await fetch(API, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ ...body, clave: CLAVE }) });
   const j = await r.json();
   if (!j.ok) throw new Error(j.error || "Error de la Sheet");
   return j;
@@ -35,7 +36,7 @@ async function cargar() {
       if (vacia) { await api({ action: "bulk", data: DB }); }
       else { TABLAS.forEach(t => DB[t] = j.data[t] || []); }
       estado("Google Sheet", "ok");
-    } catch (e) { estado("Sin conexión: local", "err"); console.error(e); }
+    } catch (e) { estado(/clave/i.test(e.message) ? "Contraseña incorrecta" : "Sin conexión: local", "err"); console.error(e); }
   } else estado("Solo en este navegador");
   guardarLocal();
 }
@@ -66,7 +67,7 @@ const nombreSaga = id => (DB.sagas.find(s => s.id === id) || {}).titulo || "";
 let editando = {};
 
 // ---------- pestañas ----------
-let TAB = "ninos";
+let TAB = "catalogo";
 document.getElementById("tabs").addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b) return;
   TAB = b.dataset.tab; editando = {};
@@ -76,6 +77,120 @@ document.getElementById("tabs").addEventListener("click", e => {
 
 const VISTAS = {};
 function render() { $("#main").innerHTML = VISTAS[TAB](); (VISTAS[TAB + "_on"] || (() => {}))(); }
+
+// ---------- Catálogo de libros ----------
+const tipoOpts = () => Object.entries(TIPOS_LIBRO).map(([k, t]) => [k, t.nombre]);
+const leerPiezas = l => { try { return typeof l.piezas_estado === "string" ? JSON.parse(l.piezas_estado || "{}") : (l.piezas_estado || {}); } catch { return {}; } };
+const ESTADO_PIEZA = ["pendiente", "en curso", "hecho"];
+function progreso(l) {
+  const piezas = piezasDeLibro(l), st = leerPiezas(l);
+  const fin = ["Terminado", "A la venta"].includes(l.estado);
+  const hechas = piezas.filter(p => (st[p] || (fin ? "hecho" : "pendiente")) === "hecho").length;
+  return { piezas, st, fin, hechas, total: piezas.length };
+}
+let LIBRO = null; // id del libro abierto
+let FILTRO_CAT = "";
+
+VISTAS.catalogo = () => {
+  if (LIBRO) return vistaLibro(DB.libros.find(x => x.id === LIBRO));
+  const l = editando.libros || {};
+  const t = TIPOS_LIBRO[l.tipo || "cuento"];
+  const lista = DB.libros.filter(x => !FILTRO_CAT || x.tipo === FILTRO_CAT);
+  return `<h2>Catálogo de libros</h2>
+  ${DB.libros.length || API ? "" : '<p class="muted">Aún no hay datos. Pega en «Ajustes» la URL de la Google Sheet y tu contraseña para cargar tus libros.</p>'}
+  <details class="panel" ${l.id || !DB.libros.length ? "open" : ""}><summary><b>${l.id ? "Editar libro" : "Nuevo libro"}</b></summary>
+  <form id="f" style="border:0;padding:0;margin:12px 0 0">
+    <div class="row">${campo("titulo", "Título", l.titulo)}${selector("tipo", "Tipo de libro", tipoOpts(), l.tipo || "cuento")}${selector("estado", "Estado", ESTADOS.map(e => [e, e]), l.estado || "Idea")}</div>
+    <div class="row">${campo("destinatario", "Destinatario", l.destinatario || t.destinatario)}${selector("formato", "Formato de página", Object.entries(FORMATOS), l.formato || t.formato)}${selector("estilo", "Estilo de página", Object.keys(ESTILOS_PAGINA).map(k => [k, k[0].toUpperCase() + k.slice(1)]), l.estilo || t.estilo)}</div>
+    <div class="row">${campo("capitulos", "Capítulos o módulos", l.capitulos || t.capitulos, "number")}${selector("saga", "Saga (cuentos)", [["", "—"], ...sagaOpts()], l.saga)}${selector("autor", "Autor", [["", "—"], ...DB.autores.map(a => [a.id, a.nombre])], l.autor || (DB.autores[0] || {}).id)}</div>
+    <div class="row">${campo("lema", "Subtítulo o lema", l.lema)}${campo("edicion", "Edición (familiar, comercial, versión…)", l.edicion)}</div>
+    ${campo("sinopsis", "Sinopsis o idea", l.sinopsis, "area")}
+    ${campo("normativa", "Normativa de referencia (manuales): una por línea, con enlace", l.normativa, "area")}
+    <p class="muted" id="cierre"><b>Criterio editorial:</b> ${esc(t.cierre)}</p>
+    <button class="b">${l.id ? "Guardar cambios" : "Crear libro"}</button> ${l.id ? '<button type="button" class="b b2" id="cancel">Cancelar</button>' : ""}
+  </form></details>
+  <div class="chips"><span class="chip${!FILTRO_CAT ? " on" : ""}" data-ft="">Todos (${DB.libros.length})</span>${Object.entries(TIPOS_LIBRO).map(([k, x]) => `<span class="chip${FILTRO_CAT === k ? " on" : ""}" data-ft="${k}">${x.nombre} (${DB.libros.filter(b => b.tipo === k).length})</span>`).join("")}</div>
+  <div class="grid">${lista.map(x => { const p = progreso(x); return `<div class="card libro" data-abrir="${x.id}">
+    <h4>${esc(x.titulo)}</h4><p class="muted">${esc((TIPOS_LIBRO[x.tipo] || {}).nombre)} · ${esc(x.destinatario)}</p>
+    <p><span class="tag">${esc(x.estado)}</span>${x.edicion ? `<span class="tag">${esc(x.edicion)}</span>` : ""}<span class="tag">${esc(FORMATOS[x.formato] || x.formato)}</span><span class="tag">${esc(x.estilo)}</span></p>
+    <div class="barra"><i style="width:${Math.round(100 * p.hechas / p.total)}%"></i></div><p class="muted">${p.hechas} de ${p.total} piezas</p></div>`; }).join("")}</div>`;
+};
+VISTAS.catalogo_on = () => {
+  if (LIBRO) return libroEventos();
+  fichaEventos("libros", "l", f => ({ ...f, capitulos: Number(f.capitulos) || "" }));
+  $("[name=tipo]").onchange = e => { const t = TIPOS_LIBRO[e.target.value]; const f = $("#f");
+    f.destinatario.value = t.destinatario; f.formato.value = t.formato; f.estilo.value = t.estilo; f.capitulos.value = t.capitulos;
+    $("#cierre").innerHTML = "<b>Criterio editorial:</b> " + esc(t.cierre); };
+  $("#main").querySelectorAll("[data-ft]").forEach(c => c.onclick = () => { FILTRO_CAT = c.dataset.ft; render(); });
+  $("#main").querySelectorAll("[data-abrir]").forEach(c => c.onclick = () => { LIBRO = c.dataset.abrir; render(); scrollTo(0, 0); });
+};
+
+function vistaLibro(l) {
+  if (!l) { LIBRO = null; return VISTAS.catalogo(); }
+  const t = TIPOS_LIBRO[l.tipo] || TIPOS_LIBRO.cuento, p = progreso(l);
+  const autor = DB.autores.find(a => a.id === l.autor);
+  const prots = DB.ninos.filter(n => l.saga && n.saga === l.saga);
+  return `<p><button class="b b2" id="volver">← Catálogo</button></p>
+  <h2>${esc(l.titulo)}</h2>${l.lema ? `<p><i>${esc(l.lema)}</i></p>` : ""}
+  <div class="panel"><div class="row">
+    <p><b>Tipo</b><br>${esc(t.nombre)}</p><p><b>Destinatario</b><br>${esc(l.destinatario)}</p>
+    <p><b>Formato</b><br>${esc(FORMATOS[l.formato] || l.formato)}</p><p><b>Estilo</b><br>${esc(ESTILOS_PAGINA[l.estilo] || l.estilo)}</p>
+    <p><b>Estado</b><br>${esc(l.estado)}${l.edicion ? " · " + esc(l.edicion) : ""}</p><p><b>Autor</b><br>${esc(autor ? autor.nombre : "Sin asignar")}</p>
+  </div>
+  ${l.saga ? `<p><b>Saga:</b> ${esc(nombreSaga(l.saga))}${prots.length ? " · " + prots.map(n => esc(n.nombre)).join(", ") : ""}</p>` : ""}
+  ${l.sinopsis ? `<p><b>Sinopsis:</b> ${esc(l.sinopsis)}</p>` : ""}
+  <p class="muted"><b>Criterio editorial:</b> ${esc(t.cierre)}</p>
+  ${l.normativa ? `<p><b>Normativa de referencia:</b></p><ul>${String(l.normativa).split("\n").filter(Boolean).map(n => `<li>${esc(n).replace(/(https?:\/\/\S+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>')}</li>`).join("")}</ul>` : ""}
+  <p><button class="b b2" id="editar">Editar datos</button> <button class="b del" id="borrarL">Borrar libro</button></p></div>
+  <h3>Piezas del libro · ${p.hechas} de ${p.total}</h3>
+  <p class="muted">Pulsa una pieza para cambiar su estado: pendiente → en curso → hecho.</p>
+  <div class="barra"><i style="width:${Math.round(100 * p.hechas / p.total)}%"></i></div>
+  <div class="piezas">${p.piezas.map(x => { const s = p.st[x] || (p.fin ? "hecho" : "pendiente"); return `<span class="pieza ${s.replace(" ", "-")}" data-pz="${esc(x)}">${esc(x)}<small>${s}</small></span>`; }).join("")}</div>`;
+}
+function libroEventos() {
+  const l = DB.libros.find(x => x.id === LIBRO);
+  $("#volver").onclick = () => { LIBRO = null; render(); };
+  $("#editar").onclick = () => { editando.libros = l; LIBRO = null; render(); scrollTo(0, 0); };
+  $("#borrarL").onclick = async () => { await borrar("libros", l.id); LIBRO = null; render(); };
+  $("#main").querySelectorAll("[data-pz]").forEach(el => el.onclick = async () => {
+    const p = progreso(l), st = { ...p.st };
+    const actual = st[el.dataset.pz] || (p.fin ? "hecho" : "pendiente");
+    st[el.dataset.pz] = ESTADO_PIEZA[(ESTADO_PIEZA.indexOf(actual) + 1) % 3];
+    await guardar("libros", { ...l, piezas_estado: JSON.stringify(st) }); render();
+  });
+}
+
+// ---------- Perfil profesional del autor ----------
+VISTAS.autor = () => {
+  const a = editando.autores || DB.autores[0] || {};
+  return `<h2>Perfil profesional del autor</h2>
+  <p class="muted">Se guarda una vez y entra en todos los libros: la versión corta en la contraportada y la larga en la página final.</p>
+  <form id="f">
+    <div class="row">${campo("nombre", "Nombre completo", a.nombre)}${campo("titulacion", "Titulación y cargos", a.titulacion)}${campo("web", "Web o contacto público", a.web)}</div>
+    ${campo("experiencia", "Experiencia profesional (deporte, ocio y tiempo libre, educación…)", a.experiencia, "area")}
+    ${campo("bio_corta", "Biografía corta (2-3 líneas, para contraportada)", a.bio_corta, "area")}
+    ${campo("bio_larga", "Biografía larga (página «Sobre el autor»)", a.bio_larga, "area")}
+    ${campo("foto", "Enlace a una foto (opcional)", a.foto)}
+    <button class="b">${a.id ? "Guardar perfil" : "Crear perfil"}</button>
+    ${a.id ? `<button type="button" class="b b2" id="promptBio">Crear prompt para redactar la biografía</button>` : ""}
+  </form>
+  ${DB.autores.length > 1 ? `<div class="grid">${DB.autores.map(x => `<div class="card"><h4>${esc(x.nombre)}</h4><p>${esc(x.titulacion)}</p><div class="acc"><button class="b b2" data-ed="${x.id}">Editar</button><button class="b del" data-del="${x.id}">Borrar</button></div></div>`).join("")}</div>` : ""}
+  ${a.id ? `<p><button class="b b2" id="otro">Añadir otro autor</button></p>` : ""}
+  <div id="bioOut"></div>`;
+};
+VISTAS.autor_on = () => {
+  const a = editando.autores || DB.autores[0];
+  if (a && !editando.autores) editando.autores = a;
+  fichaEventos("autores", "a");
+  const o = $("#otro"); if (o) o.onclick = () => { editando.autores = { nuevo: true }; render(); };
+  if (editando.autores && editando.autores.nuevo) { editando.autores = {}; }
+  const pb = $("#promptBio"); if (pb) pb.onclick = () => {
+    const f = leer($("#f"));
+    const txt = `Redacta en español dos biografías profesionales para el autor de libros educativos del ámbito del deporte, el ocio y el tiempo libre.\n\nNombre: ${f.nombre}\nTitulación y cargos: ${f.titulacion}\nExperiencia: ${f.experiencia}\nWeb: ${f.web}\n\n1) Biografía corta para contraportada: 2-3 líneas, tercera persona, cercana y profesional.\n2) Biografía larga para la página «Sobre el autor»: 120-180 palabras, tercera persona, que transmita experiencia, vocación educativa y rigor, sin exagerar.`;
+    $("#bioOut").innerHTML = `<div class="panel"><textarea class="out" id="out">${esc(txt)}</textarea><p><button class="b" id="copiarB">Copiar</button></p></div>`;
+    $("#copiarB").onclick = () => { navigator.clipboard.writeText(txt); toast("Copiado"); };
+  };
+};
 
 // ---------- Niños ----------
 VISTAS.ninos = () => {
@@ -301,6 +416,7 @@ VISTAS.biblioteca_on = () => {
 VISTAS.ajustes = () => `<h2>Ajustes</h2>
   <div class="panel">
     <label>URL de la aplicación web de Apps Script (la Google Sheet)<input id="api" value="${esc(API)}" placeholder="https://script.google.com/macros/s/…/exec"></label>
+    <label>Contraseña de acceso (la misma que pusiste en Code.gs)<input id="clave" type="password" value="${esc(CLAVE)}"></label>
     <button class="b" id="conectar">Guardar y sincronizar</button>
     <p class="muted">Sin URL, los datos se guardan solo en este navegador. Con URL, se leen y se guardan en la Sheet.</p>
   </div>
@@ -309,7 +425,7 @@ VISTAS.ajustes = () => `<h2>Ajustes</h2>
     <label>Importar JSON<input type="file" id="imp" accept=".json"></label>
     </div>`;
 VISTAS.ajustes_on = () => {
-  $("#conectar").onclick = async () => { API = $("#api").value.trim(); localStorage.setItem(LS + "-api", API); await cargar(); toast(API ? "Conectado" : "Modo local"); };
+  $("#conectar").onclick = async () => { API = $("#api").value.trim(); CLAVE = $("#clave").value; localStorage.setItem(LS + "-api", API); localStorage.setItem(LS + "-clave", CLAVE); await cargar(); toast(API ? "Conectado" : "Modo local"); };
   $("#exp").onclick = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(DB, null, 2)], { type: "application/json" })); a.download = "taller-libros.json"; a.click(); };
   $("#imp").onchange = async e => { const t = await e.target.files[0].text(); DB = JSON.parse(t); guardarLocal(); if (API) await api({ action: "bulk", data: DB }); toast("Importado"); };
 };

@@ -36,3 +36,11 @@ input[type=range]{padding:0}
 #toast.show{opacity:1}
 .prompt{background:#fff;border:1px solid var(--linea);border-radius:10px;padding:12px;margin-bottom:10px}
 .prompt pre{white-space:pre-wrap;font-size:12.5px;margin:6px 0 0;font-family:ui-monospace,Menlo,monospace}
+
+.libro{cursor:pointer}.libro:hover{border-color:var(--oro)}
+.barra{height:6px;background:#eee4cf;border-radius:4px;overflow:hidden;margin:8px 0 2px}.barra i{display:block;height:100%;background:var(--oro)}
+.piezas{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px}
+.pieza{border:1px solid var(--linea);border-radius:10px;padding:10px;background:#fff;cursor:pointer;font-size:14px}
+.pieza small{display:block;color:var(--suave);font-size:12px;margin-top:3px}
+.pieza.en-curso{background:#fff6dd;border-color:#e6c46a}.pieza.hecho{background:#e7f3ea;border-color:#9cc9a8}
+details.panel summary{cursor:pointer}

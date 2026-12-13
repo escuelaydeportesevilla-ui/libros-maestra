@@ -1,10 +1,13 @@
 // Backend de la app «Taller de Libros» sobre una Google Sheet.
-// Una pestaña por tabla: sagas, ninos, personajes, textos. La fila 1 son las columnas.
-const TABLAS = ["sagas", "ninos", "personajes", "textos"];
+// Una pestaña por tabla. La fila 1 son las columnas.
+// CAMBIA ESTA CONTRASEÑA y escribe la misma en la pestaña «Ajustes» de la app.
+const CLAVE = "cambia-esta-clave";
+const TABLAS = ["libros", "autores", "sagas", "ninos", "personajes", "textos"];
 
 function doPost(e) {
   try {
     const req = JSON.parse(e.postData.contents);
+    if (req.clave !== CLAVE) throw new Error("Clave incorrecta");
     let out = { ok: true };
     if (req.action === "all") out.data = leerTodo();
     else if (req.action === "save") guardarFila(req.tabla, req.obj);
@@ -16,7 +19,7 @@ function doPost(e) {
     return json({ ok: false, error: String(err) });
   }
 }
-function doGet() { return json({ ok: true, data: leerTodo() }); }
+function doGet() { return json({ ok: false, error: "Usa la app" }); }
 
 function json(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
 
