@@ -345,3 +345,4 @@ a.b{background:var(--noche);color:#fff;text-decoration:none;display:inline-flex;
 .camino span.on{background:var(--noche);color:var(--oro-claro);font-weight:600}
 .camino-que{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:14px;color:var(--suave);margin:0 0 16px}
 .camino-que .ico{width:16px;height:16px;color:var(--oro)}
+.anadir-pieza{display:flex;gap:8px;margin-top:14px}.anadir-pieza input{flex:1}

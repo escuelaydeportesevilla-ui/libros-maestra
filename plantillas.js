@@ -61,7 +61,7 @@ window.TIPOS_LIBRO = {
     piezas: ["Portada", "Contraportada", "Página de copyright", "Prólogo para el alumnado", "Índice",
       "Marco normativo y módulos obligatorios",
       { nombre: "Módulos con casos prácticos, actividades y autoevaluación", capitulos: true },
-      "Glosario", "Bibliografía básica", "Perfil profesional del autor"]
+      "Glosario", "Bibliografía básica", "Solucionario", "Anexo de fichas en blanco", "Perfil profesional del autor"]
   }
 };
 
@@ -74,5 +74,10 @@ window.piezasDeLibro = function (libro) {
     if (typeof p === "string") out.push(p);
     else for (let i = 1; i <= n; i++) out.push(`${libro.tipo === "formacion" ? "Módulo" : libro.tipo === "universitario" ? "Unidad" : "Capítulo"} ${i}`);
   });
+  // Piezas añadidas por el autor a este libro (se guardan en piezas_estado._extra), antes del perfil del autor
+  let extra = [];
+  try { extra = (typeof libro.piezas_estado === "string" ? JSON.parse(libro.piezas_estado || "{}") : (libro.piezas_estado || {}))._extra || []; } catch {}
+  const k = out.findIndex(x => /^Perfil profesional/.test(x));
+  out.splice(k < 0 ? out.length : k, 0, ...extra.filter(x => !out.includes(x)));
   return out;
 };

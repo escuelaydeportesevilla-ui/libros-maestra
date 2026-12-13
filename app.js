@@ -353,6 +353,7 @@ function vistaLibro(l) {
     ${siguientes.length ? `<div class="siguientes"><p class="paso">Siguiente por hacer</p>${siguientes.map(x => `<div class="sig"><span>${esc(x)}</span><button class="b peq" data-pz="${esc(x)}">${ico("texto")}Abrir</button></div>`).join("")}</div>` : `<p class="nota">¡Todas las piezas terminadas! 🎉</p>`}
     <p class="paso">Todas las piezas <span class="muted">· pulsa una para abrirla</span></p>
     <div class="piezas">${p.piezas.map(x => { const s = p.de(x), tx = textoPieza(l, x); return `<button class="pieza ${s.replace(" ", "-")}" data-pz="${esc(x)}"><i></i>${esc(x)}<small>${s}${tx ? " · " + palabras(tx.contenido) + " palabras" : ""}</small></button>`; }).join("")}</div>
+    <form class="anadir-pieza" id="anadirPieza"><input name="pieza" placeholder="¿Falta alguna pieza? Por ejemplo: Anexo de juegos, Epílogo…"><button class="b b2 peq">+ Añadir pieza</button></form>
   </section>
   <section class="panel nota-ed"><b>Criterio editorial</b><p>${esc(t.cierre)}</p>
     ${l.normativa ? `<b>Normativa de referencia</b><ul>${String(l.normativa).split("\n").filter(Boolean).map(n => `<li>${esc(n).replace(/(https?:\/\/\S+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>')}</li>`).join("")}</ul>` : ""}</section>
@@ -372,6 +373,9 @@ function libroEventos() {
   $("#main").querySelectorAll("[data-estado]").forEach(b => b.onclick = async () => { const n = { ...l, estado: b.dataset.estado }; if (!n.estado) n.estado = situacion({ ...l, estado: "" }).estado; await guardar("libros", n); render(); });
   sincronizarEstado(l).then(c => { if (c) render(); });
   $("#main").querySelectorAll("[data-pz]").forEach(el => el.onclick = () => abrirPieza(l, el.dataset.pz));
+  $("#anadirPieza").onsubmit = async e => { e.preventDefault(); const n = e.target.pieza.value.trim().replace(/\s+/g, " "); if (!n) return;
+    if (piezasDeLibro(l).includes(n)) return toast("Esa pieza ya existe");
+    const st = leerPiezas(l); await guardar("libros", { ...l, piezas_estado: JSON.stringify({ ...st, _extra: [...(st._extra || []), n] }) }); render(); };
 }
 
 // Prompt para escribir una pieza concreta del libro con Claude
@@ -393,6 +397,8 @@ Entrega una versión final lista para maquetar y una alternativa más corta (60-
   [/^Índice/, () => "Propón el índice completo con títulos atractivos y claros para cada capítulo, módulo o unidad, y una línea de qué trata cada uno."],
   [/^Marco normativo/, () => "Redacta un marco normativo básico y accesible: lista corta de normas, leyes, decretos o protocolos aplicables en España (y en la comunidad autónoma si procede), con su nombre oficial, año, enlace oficial (BOE o boletín autonómico) y una frase sencilla de qué regula. Si es un curso reglado, indica los módulos obligatorios que fija la norma. Marca claramente cualquier dato que deba verificarse."],
   [/^Bibliografía/, () => "Propón una bibliografía básica de 8-12 referencias reales y accesibles (libros, guías oficiales, webs institucionales) en formato APA 7. No inventes referencias: si no estás seguro de una, no la incluyas."],
+  [/^Solucionario/, () => "Redacta el solucionario del libro: las respuestas de todas las autoevaluaciones (tipo test con la opción correcta y una línea de por qué) y orientaciones de respuesta para las preguntas abiertas y los casos prácticos, ordenado por módulos."],
+  [/^Anexo de fichas/, () => "Prepara el anexo de fichas en blanco para fotocopiar: ficha de programación de actividad, ficha de evaluación, ficha de incidencias, autorización de familias y las que pidan los módulos, cada una con sus campos y casillas en formato de tabla."],
   [/^Glosario/, () => "Redacta un glosario de 15-25 términos clave con definiciones breves y claras."],
   [/^Preguntas para pensar/, () => "Escribe 8 «Preguntas para pensar» sobre el libro. Cada una con una nota del personaje sabio, adaptada a la edad, que no da la respuesta sino otra forma de verlo."],
   [/^Actividades en familia/, () => "Propón 8 actividades sencillas para hacer en familia, relacionadas con el deporte, el juego o el tiempo libre, con material, duración y qué se trabaja."],
@@ -747,7 +753,7 @@ async function instalar() { if (!INSTALAR) return; INSTALAR.prompt(); await INST
 if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 
 // ---------- actualizaciones: nueva versión de la app y datos frescos de la Sheet ----------
-const APP_V = "12"; // súbelo junto con version.json en cada publicación
+const APP_V = "13"; // súbelo junto con version.json en cada publicación
 async function comprobarVersion() {
   try {
     const j = await (await fetch("version.json?t=" + Date.now(), { cache: "no-store" })).json();
