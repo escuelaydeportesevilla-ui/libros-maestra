@@ -319,3 +319,22 @@ a.b{background:var(--noche);color:#fff;text-decoration:none;display:inline-flex;
 .nueva-version{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:300;display:flex;align-items:center;gap:14px;background:var(--noche);color:#fff;padding:10px 12px 10px 18px;border-radius:14px;box-shadow:0 12px 30px rgba(0,0,0,.3);font-size:14px}
 .nueva-version span{display:flex;align-items:center;gap:8px}.nueva-version svg{width:18px;height:18px;color:var(--oro-claro)}
 .nueva-version .b{background:var(--oro);color:var(--noche)}
+.lectura a{color:#6b4f12;text-decoration:underline;text-decoration-color:var(--oro);overflow-wrap:anywhere}
+.lectura a.url{font-family:var(--ui);font-size:.82em;background:#f6ecd6;padding:1px 7px;border-radius:6px;text-decoration:none;white-space:nowrap}
+.lectura a.url::before{content:"↗ "}
+.lectura h4{font-family:var(--ui);font-size:16px;font-weight:700;letter-spacing:.02em;margin:22px 0 8px;color:var(--noche)}
+.lectura ul,.lectura ol{margin:0 0 1em;padding-left:1.4em}.lectura li{margin:.3em 0}
+.lectura li::marker{color:var(--oro)}
+.lectura hr{border:0;border-top:1px solid #e8dcc3;margin:26px 0}
+.lectura .tabla{overflow-x:auto;margin:6px 0 1.2em}
+.lectura table{width:100%;border-collapse:collapse;font-family:var(--ui);font-size:14px;line-height:1.4}
+.lectura th{background:var(--noche);color:#fff;text-align:left;font-weight:600;padding:8px 10px}
+.lectura td{padding:8px 10px;border-bottom:1px solid #eadfc8;vertical-align:top}
+.lectura tbody tr:nth-child(even){background:#faf4e6}
+.lectura td:empty{padding:0}
+.lectura .recuadro{background:#f8f0dc;border-left:4px solid var(--oro);border-radius:6px;padding:14px 18px;margin:8px 0 1.2em;font-size:.95em}
+.lectura .recuadro p{text-indent:0;margin:0 0 .5em}.lectura .recuadro ul{margin-bottom:0}
+.lectura .recuadro-tit{font-family:var(--ui);font-size:12px!important;font-weight:700;letter-spacing:.12em;color:#8a6a1f}
+.lectura mark.verificar{background:#ffe3d6;color:#9a3412;font-family:var(--ui);font-size:.75em;padding:1px 6px;border-radius:5px}
+.lectura section+section{border-top:1px solid #eee3cc;padding-top:30px}
+.lectura b.etiqueta{font-family:var(--ui);font-size:.78em;letter-spacing:.08em;color:#8a6a1f}

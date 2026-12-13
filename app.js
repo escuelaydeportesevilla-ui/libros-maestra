@@ -104,7 +104,7 @@ const MENU = [
   ["Archivo", [["biblioteca", "Biblioteca"], ["autor", "Perfil del autor"], ["ajustes", "Ajustes"]]]
 ];
 let TAB = "inicio";
-function ir(tab) { TAB = tab; editando = {}; if (tab !== "catalogo") LIBRO = null; document.body.classList.remove("menu-abierto"); render(); scrollTo(0, 0); }
+function ir(tab) { TAB = tab; editando = {}; if (tab !== "catalogo") LIBRO = null; document.body.classList.remove("menu-abierto"); render(); scrollTo(0, 0); refrescarDatos(); }
 function pintarMenu() {
   $("#nav").innerHTML = `<button class="cta" id="btnIdea">${ico("chispa")}Tengo una idea</button>` +
     MENU.map(([g, items]) => `<div class="grupo">${g}</div>` + items.map(([k, t]) => `<button data-tab="${k}" class="${TAB === k ? "on" : ""}">${ico(k)}${t}</button>`).join("")).join("");
@@ -696,7 +696,7 @@ async function instalar() { if (!INSTALAR) return; INSTALAR.prompt(); await INST
 if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 
 // ---------- actualizaciones: nueva versión de la app y datos frescos de la Sheet ----------
-const APP_V = "8"; // súbelo junto con version.json en cada publicación
+const APP_V = "10"; // súbelo junto con version.json en cada publicación
 async function comprobarVersion() {
   try {
     const j = await (await fetch("version.json?t=" + Date.now(), { cache: "no-store" })).json();
@@ -712,7 +712,10 @@ async function actualizarApp() {
   try { const r = await navigator.serviceWorker?.getRegistration(); if (r) await r.update(); } catch {}
   location.reload();
 }
+let ultimoRefresco = Date.now();
 async function refrescarDatos() {
+  if (Date.now() - ultimoRefresco < 30000) return;
+  ultimoRefresco = Date.now();
   if (!CLAVE || !API || $("#modal").classList.contains("abierto") || document.activeElement?.matches("input,textarea,select")) return;
   const r = await cargar(); if (r === "ok") render();
 }
@@ -756,10 +759,61 @@ function reducirImagen(file) {
 
 // ---------- modo lectura ----------
 function driveId(u) { const m = String(u || "").match(/\/d\/([\w-]{20,})|[?&]id=([\w-]{20,})/); return m ? (m[1] || m[2]) : ""; }
-const parrafos = t => esc(t).split(/\n{2,}/).map(p => {
-  if (/^#{1,3}\s/.test(p)) return `<h3>${p.replace(/^#{1,3}\s/, "")}</h3>`;
-  return `<p>${p.replace(/\n/g, "<br>").replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/\*(.+?)\*/g, "<i>$1</i>")}</p>`;
-}).join("");
+// Convierte el texto que devuelve Claude (Markdown sencillo) en páginas legibles: títulos, listas, tablas, recuadros y enlaces.
+function enLinea(t) {
+  let h = esc(t);
+  const enlaces = [];
+  const guarda = html => `\u0000${enlaces.push(html) - 1}\u0000`;
+  const corto = u => { try { const x = new URL(u.replace(/&amp;/g, "&")); return x.hostname.replace(/^www\./, "") + (x.pathname.length > 1 ? "/…" : ""); } catch { return u; } };
+  h = h.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (_, txt, u) => guarda(`<a href="${u}" target="_blank" rel="noopener">${txt}</a>`));
+  h = h.replace(/https?:\/\/[^\s<>()]+[^\s<>().,;:]/g, u => guarda(`<a href="${u}" target="_blank" rel="noopener" class="url">${corto(u)}</a>`));
+  h = h.replace(/\[(VERIFICAR[^\]]*)\]/gi, '<mark class="verificar">$1</mark>');
+  h = h.replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/(^|[\s(])\*([^*\s][^*]*?)\*(?=[\s).,;:]|$)/g, "$1<i>$2</i>");
+  return h.replace(/\u0000(\d+)\u0000/g, (_, i) => enlaces[i]);
+}
+function parrafos(texto) {
+  const lineas = String(texto || "").replace(/\r/g, "").split("\n"), out = [];
+  const esFila = x => /^\s*\|.*\|\s*$/.test(x), esSep = x => /^\s*\|?[\s:|-]+\|?\s*$/.test(x) && x.includes("-");
+  const esItem = x => /^\s*([•\-*·]|\d+[.)])\s+/.test(x);
+  const esRecuadro = x => /^(RECUERDA|IMPORTANTE|NOTA|OJO|ATENCIÓN|CONSEJO|IDEA CLAVE|CASO PRÁCTICO|ACTIVIDAD|AUTOEVALUACIÓN)\b/.test(x.trim());
+  const mayus = x => x.length > 3 && x.length < 90 && /[A-ZÁÉÍÓÚÑ]/.test(x) && x === x.toUpperCase();
+  let i = 0;
+  const lista = () => {
+    const items = []; let num = /^\s*\d/.test(lineas[i]);
+    while (i < lineas.length && (esItem(lineas[i]) || (lineas[i].trim() && !esFila(lineas[i]) && items.length && /^\s{2,}|^[^\s•\-*|#]/.test(lineas[i]) && !esRecuadro(lineas[i]) && !mayus(lineas[i].trim()) && lineas[i - 1].trim()))) {
+      if (esItem(lineas[i])) items.push(lineas[i].replace(/^\s*([•\-*·]|\d+[.)])\s+/, "")); else items[items.length - 1] += "<br>" + lineas[i].trim();
+      i++;
+    }
+    return `<${num ? "ol" : "ul"}>${items.map(x => `<li>${enLinea(x).replace(/&lt;br&gt;/g, "<br>")}</li>`).join("")}</${num ? "ol" : "ul"}>`;
+  };
+  while (i < lineas.length) {
+    const ln = lineas[i], tr = ln.trim();
+    if (!tr) { i++; continue; }
+    if (/^#{1,4}\s/.test(tr)) { const n = tr.match(/^#+/)[0].length; out.push(`<h${n < 3 ? 3 : 4}>${enLinea(tr.replace(/^#+\s*/, ""))}</h${n < 3 ? 3 : 4}>`); i++; continue; }
+    if (/^(-{3,}|\*{3,}|_{3,})$/.test(tr)) { out.push("<hr>"); i++; continue; }
+    if (esFila(ln)) {
+      const filas = []; while (i < lineas.length && esFila(lineas[i])) { if (!esSep(lineas[i])) filas.push(lineas[i].trim().replace(/^\||\|$/g, "").split("|").map(c => c.trim())); i++; }
+      const [cab, ...cuerpo] = filas;
+      out.push(`<div class="tabla"><table><thead><tr>${cab.map(c => `<th>${enLinea(c)}</th>`).join("")}</tr></thead><tbody>${cuerpo.map(f => `<tr>${f.map(c => `<td>${enLinea(c)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`);
+      continue;
+    }
+    if (esRecuadro(tr)) {
+      const m = tr.match(/^([^:]+?)(?::\s*(.*))?$/); const tit = m[1].length < 40 ? m[1] : tr.split(":")[0];
+      const resto = tr.length > tit.length ? tr.slice(tit.length).replace(/^:\s*/, "") : "";
+      i++; let cuerpo = resto ? `<p>${enLinea(resto)}</p>` : "";
+      while (i < lineas.length && lineas[i].trim()) { if (esItem(lineas[i])) cuerpo += lista(); else { cuerpo += `<p>${enLinea(lineas[i].trim())}</p>`; i++; } }
+      out.push(`<aside class="recuadro"><p class="recuadro-tit">${enLinea(tit)}</p>${cuerpo}</aside>`);
+      continue;
+    }
+    if (esItem(ln) && !(/^\s*\d+[.)]\s/.test(ln) && (!lineas[i + 1] || !lineas[i + 1].trim()) && tr.length < 90 && !/[.:]$/.test(tr) && !(lineas[i - 1] || "").trim() && !esItem(lineas[i + 2] || ""))) { out.push(lista()); continue; }
+    // Bloque de una sola línea corta: título (numerado o en mayúsculas)
+    const sola = !(lineas[i + 1] || "").trim();
+    if (sola && (mayus(tr) || (/^\d+(\.\d+)*[.)]?\s+\S/.test(tr) && tr.length < 90 && !/[.:;]$/.test(tr)))) { out.push(`<h${mayus(tr) ? 3 : 4}>${enLinea(tr)}</h${mayus(tr) ? 3 : 4}>`); i++; continue; }
+    const par = []; while (i < lineas.length && lineas[i].trim() && !esFila(lineas[i]) && !(par.length && (esItem(lineas[i]) || esRecuadro(lineas[i])))) { par.push(enLinea(lineas[i].trim()).replace(/^([A-ZÁÉÍÓÚÑ][A-ZÁÉÍÓÚÑ ]{2,30}:)/, '<b class="etiqueta">$1</b>')); i++; }
+    out.push(`<p>${par.join("<br>")}</p>`);
+  }
+  return out.join("");
+}
 function abrirLectura(l) {
   const id = driveId(l.pdf), m = $("#lector");
   let cuerpo;
