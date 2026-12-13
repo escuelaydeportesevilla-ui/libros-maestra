@@ -338,3 +338,10 @@ a.b{background:var(--noche);color:#fff;text-decoration:none;display:inline-flex;
 .lectura mark.verificar{background:#ffe3d6;color:#9a3412;font-family:var(--ui);font-size:.75em;padding:1px 6px;border-radius:5px}
 .lectura section+section{border-top:1px solid #eee3cc;padding-top:30px}
 .lectura b.etiqueta{font-family:var(--ui);font-size:.78em;letter-spacing:.08em;color:#8a6a1f}
+.camino{display:flex;flex-wrap:wrap;gap:0;margin:4px 0 10px;font-size:12.5px}
+.camino span{position:relative;padding:6px 14px 6px 18px;background:#efe7d6;color:var(--suave);clip-path:polygon(0 0,calc(100% - 8px) 0,100% 50%,calc(100% - 8px) 100%,0 100%,8px 50%);margin-right:-2px}
+.camino span:first-child{clip-path:polygon(0 0,calc(100% - 8px) 0,100% 50%,calc(100% - 8px) 100%,0 100%);padding-left:12px;border-radius:6px 0 0 6px}
+.camino span.hecho{background:#e2d3a8;color:#5c4a1c}
+.camino span.on{background:var(--noche);color:var(--oro-claro);font-weight:600}
+.camino-que{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:14px;color:var(--suave);margin:0 0 16px}
+.camino-que .ico{width:16px;height:16px;color:var(--oro)}

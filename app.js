@@ -71,11 +71,11 @@ async function cargar() {
   }
 }
 
-async function guardar(tabla, obj) {
+async function guardar(tabla, obj, callado) {
   const i = DB[tabla].findIndex(x => x.id === obj.id);
   if (i >= 0) DB[tabla][i] = obj; else DB[tabla].push(obj);
   guardarLocal();
-  toast("Guardado");
+  if (!callado) toast("Guardado");
   if (API) try { await api({ action: "save", tabla, obj }); estado("Conectado a la Sheet", "ok"); } catch (e) { estado("Error al guardar", "err"); }
 }
 async function borrar(tabla, id) {
@@ -147,7 +147,7 @@ function pintarAutor() {
   const a = DB.autores[0];
   $("#autorMini").innerHTML = a ? `<span class="avatar">${a.foto ? `<img src="${esc(a.foto)}" alt="">` : ico("autor")}</span><span><b>${esc(String(a.nombre).split(" ").slice(0, 2).join(" "))}</b><small>Ver perfil</small></span>` : "";
 }
-function entrar() { document.body.classList.remove("bloqueado"); pintarAutor(); render(); }
+function entrar() { document.body.classList.remove("bloqueado"); pintarAutor(); render(); sincronizarTodos(); }
 function salir() { CLAVE = ""; localStorage.removeItem(LS + "-clave"); localStorage.removeItem(LS); DB = structuredClone(window.SEED); mostrarLogin("Sesión cerrada."); }
 // ---------- libros: utilidades ----------
 const tipoOpts = () => Object.entries(TIPOS_LIBRO).map(([k, t]) => [k, t.nombre]);
@@ -160,6 +160,26 @@ function progreso(l) {
   const hechas = piezas.filter(p => de(p) === "hecho").length;
   return { piezas, st, fin, de, hechas, total: piezas.length, pct: piezas.length ? Math.round(100 * hechas / piezas.length) : 0 };
 }
+// Estado automático del libro: avanza solo según las piezas, la portada y el PDF. Solo «Terminado» y «A la venta» los decide el autor.
+const MANUALES = ["Terminado", "A la venta"];
+function situacion(l) {
+  const p = progreso(l), esImg = x => /^Prompts de imágenes/.test(x);
+  const textos = p.piezas.filter(x => !esImg(x)), faltan = textos.filter(x => p.de(x) !== "hecho");
+  const empezado = p.piezas.some(x => p.de(x) !== "pendiente") || DB.textos.some(t => t.libro === l.id && t.clase === "texto");
+  const imgs = p.piezas.filter(esImg).filter(x => p.de(x) !== "hecho"), sinPortada = !portadaImg(l);
+  if (MANUALES.includes(l.estado)) return { estado: l.estado, que: l.estado === "Terminado" ? "Listo para imprenta. Cuando lo publiques, ponlo a la venta." : "Publicado y a la venta." };
+  if (!empezado) return { estado: "Idea", que: "Abre la primera pieza y escríbela con Claude: el libro pasará a «Escribiendo»." };
+  if (faltan.length) return { estado: "Escribiendo", que: `Faltan ${faltan.length} de ${textos.length} piezas de texto. Cuando las termines, pasará a «Ilustrando».` };
+  if (imgs.length || sinPortada) return { estado: "Ilustrando", que: `Textos terminados. Falta ${[sinPortada ? "subir la imagen de portada" : "", imgs.length ? "terminar los prompts de imágenes" : ""].filter(Boolean).join(" y ")}.` };
+  if (!driveId(l.pdf)) return { estado: "Maquetando", que: "Todo escrito e ilustrado. Cuando tengas el PDF maquetado, pega su enlace de Drive en «Editar datos»." };
+  return { estado: "Revisión", que: "Revisa el PDF con «Leer». Si está bien, márcalo como terminado." };
+}
+async function sincronizarEstado(l) {
+  const e = situacion(l).estado;
+  if (!l || e === (l.estado || "Idea")) return false;
+  await guardar("libros", { ...l, estado: e }, true); return true;
+}
+async function sincronizarTodos() { let c = false; for (const l of [...DB.libros]) c = (await sincronizarEstado(l)) || c; if (c && !$("#modal").classList.contains("abierto")) render(); }
 let LIBRO = null;
 let FILTRO_CAT = "", FILTRO_EST = "";
 
@@ -275,7 +295,7 @@ function formLibro(l) {
   return `<button class="link" id="volver">${ico("volver")}Volver al libro</button>
   <div class="cabecera"><div><p class="eyebrow">Editar</p><h2>${esc(l.titulo || "Libro")}</h2></div></div>
   <form id="f" class="panel">
-    <div class="row">${campo("titulo", "Título", l.titulo)}${selector("tipo", "Tipo de libro", tipoOpts(), l.tipo || "cuento")}${selector("estado", "Estado", ESTADOS.map(e => [e, e]), l.estado || "Idea")}</div>
+    <div class="row">${campo("titulo", "Título", l.titulo)}${selector("tipo", "Tipo de libro", tipoOpts(), l.tipo || "cuento")}</div>
     <div class="row">${campo("destinatario", "Destinatario", l.destinatario || t.destinatario)}${selector("formato", "Formato de página", Object.entries(FORMATOS), l.formato || t.formato)}${selector("estilo", "Estilo de página", [["infantil", "Infantil ilustrado"], ["lectura", "Lectura"], ["tecnico", "Técnico"]], l.estilo || t.estilo)}</div>
     <div class="row">${campo("capitulos", "Capítulos o módulos", l.capitulos || t.capitulos, "number")}${selector("saga", "Saga (cuentos)", [["", "—"], ...sagaOpts()], l.saga)}${selector("autor", "Autor", [["", "—"], ...DB.autores.map(a => [a.id, a.nombre])], l.autor || (DB.autores[0] || {}).id)}</div>
     <div class="row">${campo("lema", "Subtítulo o lema", l.lema)}${campo("edicion", "Edición (familiar, comercial, versión…)", l.edicion)}</div>
@@ -316,7 +336,11 @@ function vistaLibro(l) {
         ${l.saga ? `<div><span>Saga</span><b>${esc(nombreSaga(l.saga))}</b></div>` : ""}
         ${prots.length ? `<div><span>Protagonistas</span><b>${prots.map(n => esc(n.nombre)).join(", ")}</b></div>` : ""}
       </div>
-      <div class="estado-sel"><span>Estado</span>${ESTADOS.map(e => `<button class="paso-est${(l.estado || "Idea") === e ? " on" : ""}" data-estado="${esc(e)}">${esc(e)}</button>`).join("")}</div>
+      ${(() => { const si = situacion(l), k = ESTADOS.indexOf(si.estado); return `<div class="camino">${ESTADOS.map((e, j) => `<span class="${j < k ? "hecho" : j === k ? "on" : ""}">${j < k ? "✓ " : ""}${esc(e)}</span>`).join("")}</div>
+      <p class="camino-que">${ico("chispa")}<span>${esc(si.que)}</span>
+        ${si.estado === "Revisión" ? `<button class="b peq" data-estado="Terminado">Marcar como terminado</button>` : ""}
+        ${si.estado === "Terminado" ? `<button class="b peq" data-estado="A la venta">Poner a la venta</button><button class="link" data-estado="">Reabrir</button>` : ""}
+        ${si.estado === "A la venta" ? `<button class="link" data-estado="Terminado">Retirar de la venta</button>` : ""}</p>`; })()}
       <p class="acciones"><button class="b grande" id="leer">${ico("catalogo")}${driveId(l.pdf) ? "Leer" : "Ver el libro"}</button> <button class="b b2" id="cambiarPortada">${ico("imagenes")}${portadaImg(l) ? "Cambiar portada" : "Subir portada"}</button><input type="file" id="filePortada" accept="image/*" hidden> <button class="b b2" id="editar">Editar datos</button> <button class="b del" id="borrarL">Borrar</button></p>
     </div></section>
   ${l.sinopsis ? `<section class="panel"><h3>La idea</h3><p>${esc(l.sinopsis)}</p></section>` : ""}
@@ -345,7 +369,8 @@ function libroEventos() {
     catch (err) { toast("No he podido leer esa imagen"); } };
   $("#editar").onclick = () => { editando.libros = l; LIBRO = null; render(); scrollTo(0, 0); };
   $("#borrarL").onclick = async () => { if (!confirm("¿Borrar este libro?")) return; DB.libros = DB.libros.filter(x => x.id !== l.id); guardarLocal(); LIBRO = null; render(); if (API) try { await api({ action: "delete", tabla: "libros", id: l.id }); } catch (e) { estado("Error al borrar", "err"); } };
-  $("#main").querySelectorAll("[data-estado]").forEach(b => b.onclick = async () => { await guardar("libros", { ...l, estado: b.dataset.estado }); render(); });
+  $("#main").querySelectorAll("[data-estado]").forEach(b => b.onclick = async () => { const n = { ...l, estado: b.dataset.estado }; if (!n.estado) n.estado = situacion({ ...l, estado: "" }).estado; await guardar("libros", n); render(); });
+  sincronizarEstado(l).then(c => { if (c) render(); });
   $("#main").querySelectorAll("[data-pz]").forEach(el => el.onclick = () => abrirPieza(l, el.dataset.pz));
 }
 
@@ -696,7 +721,7 @@ async function instalar() { if (!INSTALAR) return; INSTALAR.prompt(); await INST
 if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 
 // ---------- actualizaciones: nueva versión de la app y datos frescos de la Sheet ----------
-const APP_V = "10"; // súbelo junto con version.json en cada publicación
+const APP_V = "11"; // súbelo junto con version.json en cada publicación
 async function comprobarVersion() {
   try {
     const j = await (await fetch("version.json?t=" + Date.now(), { cache: "no-store" })).json();
@@ -717,7 +742,7 @@ async function refrescarDatos() {
   if (Date.now() - ultimoRefresco < 30000) return;
   ultimoRefresco = Date.now();
   if (!CLAVE || !API || $("#modal").classList.contains("abierto") || document.activeElement?.matches("input,textarea,select")) return;
-  const r = await cargar(); if (r === "ok") render();
+  const r = await cargar(); if (r === "ok") { render(); sincronizarTodos(); }
 }
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { comprobarVersion(); refrescarDatos(); } });
 setInterval(comprobarVersion, 5 * 60 * 1000);
