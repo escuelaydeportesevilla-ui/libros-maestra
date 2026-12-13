@@ -350,27 +350,39 @@ function libroEventos() {
 }
 
 // Prompt para escribir una pieza concreta del libro con Claude
+// Encargo específico de cada pieza. Cada pauta recibe el libro, su plantilla y el autor.
+const infantil = t => /cuento|juvenil/i.test(t.nombre) || false;
 const PAUTAS_PIEZA = [
-  [/^Prólogo/, "Escribe el prólogo (300-500 palabras) dirigido a este destinatario, con un tono adecuado a su edad o perfil. Explica por qué existe el libro y cómo sacarle partido, sin destripar el contenido."],
-  [/^Dedicatoria/, "Propón 3 dedicatorias: cariñosas, algo bobitas, que inviten a pensar. Añade una versión general para la edición comercial, sin nombres reales."],
-  [/^Índice/, "Propón el índice completo con títulos atractivos y claros para cada capítulo, módulo o unidad, y una línea de qué trata cada uno."],
-  [/^Marco normativo/, "Redacta un marco normativo básico y accesible: lista corta de normas, leyes, decretos o protocolos aplicables en España (y en la comunidad autónoma si procede), con su nombre oficial, año, enlace oficial (BOE o boletín autonómico) y una frase sencilla de qué regula. Si es un curso reglado, indica los módulos obligatorios que fija la norma. Marca claramente cualquier dato que deba verificarse."],
-  [/^Bibliografía/, "Propón una bibliografía básica de 8-12 referencias reales y accesibles (libros, guías oficiales, webs institucionales) en formato APA 7. No inventes referencias: si no estás seguro de una, no la incluyas."],
-  [/^Glosario/, "Redacta un glosario de 15-25 términos clave con definiciones breves y claras."],
-  [/^Preguntas para pensar/, "Escribe 8 «Preguntas para pensar» sobre el libro. Cada una con una nota del personaje sabio, adaptada a la edad, que no da la respuesta sino otra forma de verlo."],
-  [/^Actividades en familia/, "Propón 8 actividades sencillas para hacer en familia, relacionadas con el deporte, el juego o el tiempo libre, con material, duración y qué se trabaja."],
-  [/^Perfil profesional/, "Redacta la página «Sobre el autor» (120-180 palabras) a partir de su perfil, en tercera persona, cercana y profesional."],
-  [/^(Portada|Contraportada)/, "Propón 3 opciones de título y lema, y el texto de contraportada (sinopsis de 80-120 palabras y edad o público recomendado)."],
-  [/^(Capítulo|Módulo|Unidad) \d+/, "Escribe esta pieza completa siguiendo el criterio editorial del tipo de libro, con título propio."],
-  [/^Prompts de imágenes/, "Prepara una lista de 15 escenas para ilustrar (portada, contraportada, una por capítulo y extras), una línea cada una."]
+  [/^Portada/, (l, t) => l.titulo_auto
+    ? "El título actual es provisional. Propón 3 opciones de título (cortos, memorables, adecuados al destinatario), cada una con su lema o subtítulo de una línea, y explica en una frase por qué funciona cada una. Al final, recomienda una."
+    : `El título ya está decidido: «${l.titulo}». No propongas otros títulos. Propón 3 opciones de lema o subtítulo de una línea para la portada y una breve indicación de diseño de portada (imagen principal, colores y tipografía) coherente con el estilo de página.`],
+  [/^Contraportada/, (l, t, a) => `Escribe el texto completo de la contraportada de «${l.titulo}»${l.lema ? ` (lema: ${l.lema})` : ""}. No propongas títulos. Incluye:
+1. Una frase gancho inicial (máximo 20 palabras).
+2. La sinopsis o presentación del libro (100-150 palabras), dirigida a ${l.destinatario || "su destinatario"}, que diga qué encontrará el lector y qué se llevará.
+3. ${infantil(t) ? "Edad recomendada." : "A quién va dirigido, en una línea."}
+4. Una nota breve sobre el autor (30-40 palabras)${a.nombre ? `, ${a.nombre}` : ""}.
+Entrega una versión final lista para maquetar y una alternativa más corta (60-80 palabras).`],
+  [/^Página de copyright/, (l, t, a) => `Redacta la página de créditos y copyright: título, © 2026 ${a.nombre || "del autor"}, edición, aviso de derechos reservados en español de España, créditos de ilustración y maquetación, y huecos marcados para ISBN y depósito legal.`],
+  [/^Prólogo/, () => "Escribe el prólogo (300-500 palabras) dirigido a este destinatario, con un tono adecuado a su edad o perfil. Explica por qué existe el libro y cómo sacarle partido, sin destripar el contenido."],
+  [/^Dedicatoria/, () => "Propón 3 dedicatorias: cariñosas, algo bobitas, que inviten a pensar. Añade una versión general para la edición comercial, sin nombres reales."],
+  [/^Índice/, () => "Propón el índice completo con títulos atractivos y claros para cada capítulo, módulo o unidad, y una línea de qué trata cada uno."],
+  [/^Marco normativo/, () => "Redacta un marco normativo básico y accesible: lista corta de normas, leyes, decretos o protocolos aplicables en España (y en la comunidad autónoma si procede), con su nombre oficial, año, enlace oficial (BOE o boletín autonómico) y una frase sencilla de qué regula. Si es un curso reglado, indica los módulos obligatorios que fija la norma. Marca claramente cualquier dato que deba verificarse."],
+  [/^Bibliografía/, () => "Propón una bibliografía básica de 8-12 referencias reales y accesibles (libros, guías oficiales, webs institucionales) en formato APA 7. No inventes referencias: si no estás seguro de una, no la incluyas."],
+  [/^Glosario/, () => "Redacta un glosario de 15-25 términos clave con definiciones breves y claras."],
+  [/^Preguntas para pensar/, () => "Escribe 8 «Preguntas para pensar» sobre el libro. Cada una con una nota del personaje sabio, adaptada a la edad, que no da la respuesta sino otra forma de verlo."],
+  [/^Actividades en familia/, () => "Propón 8 actividades sencillas para hacer en familia, relacionadas con el deporte, el juego o el tiempo libre, con material, duración y qué se trabaja."],
+  [/^Perfil profesional/, () => "Redacta la página «Sobre el autor» (120-180 palabras) a partir de su perfil, en tercera persona, cercana y profesional."],
+  [/^(Capítulo|Módulo|Unidad) \d+/, () => "Escribe esta pieza completa siguiendo el criterio editorial del tipo de libro, con título propio."],
+  [/^Prompts de imágenes/, () => "Prepara una lista de 15 escenas para ilustrar (portada, contraportada, una por capítulo y extras), una línea cada una."]
 ];
 function promptPieza(l, pieza) {
   const t = TIPOS_LIBRO[l.tipo] || TIPOS_LIBRO.cuento, a = DB.autores.find(x => x.id === l.autor) || {};
   const s = DB.sagas.find(x => x.id === l.saga);
-  const pauta = (PAUTAS_PIEZA.find(([re]) => re.test(pieza)) || [, "Escribe esta pieza del libro siguiendo el criterio editorial."])[1];
+  const fn = (PAUTAS_PIEZA.find(([re]) => re.test(pieza)) || [, () => "Escribe esta pieza del libro siguiendo el criterio editorial."])[1];
+  const pauta = fn(l, t, a);
   return `Eres un editor y autor de libros educativos en español de España, del ámbito del deporte, el ocio y el tiempo libre.
 
-LIBRO: «${l.titulo}»${l.lema ? ` — ${l.lema}` : ""}
+LIBRO: «${l.titulo}»${l.lema ? ` — ${l.lema}` : ""}${l.titulo_auto ? " (título provisional)" : ""}
 Tipo: ${t.nombre}
 Destinatario: ${l.destinatario}
 Estilo de página: ${ESTILOS_PAGINA[l.estilo] || l.estilo}
@@ -797,6 +809,10 @@ function abrirPieza(l0, pieza) {
           <textarea id="peTexto" class="pe-texto" placeholder="Pega aquí lo que te devuelva Claude, o escribe directamente.">${esc(tx ? tx.contenido : "")}</textarea>
           <p class="muted" id="peCuenta">${tx ? palabras(tx.contenido) + " palabras" : "Aún no hay texto"}</p>
         </section>
+        ${pieza === "Portada" ? `<section class="pe-titulo"><p class="paso"><b>3</b> Título y lema elegidos</p>
+          <p class="muted">Lo que pongas aquí pasa a ser el título del libro y lo usarán todos los demás encargos (contraportada, prólogo…).</p>
+          <div class="row"><label>Título<input id="peTitulo" value="${esc(l.titulo || "")}"></label><label>Lema o subtítulo<input id="peLema" value="${esc(l.lema || "")}"></label></div>
+        </section>` : ""}
       </div>
       <div class="pe-pie">
         <span>${ant ? `<button class="link" data-ir-pz="${esc(ant)}">${ico("volver")}${esc(ant)}</button>` : ""}</span>
@@ -808,13 +824,20 @@ function abrirPieza(l0, pieza) {
     $("#peNotas").oninput = () => { m.dataset.notas = $("#peNotas").value; $("#pePrompt").textContent = prompt(); };
     $("#peTexto").oninput = () => { $("#peCuenta").textContent = palabras($("#peTexto").value) + " palabras"; };
     $("#peCopiar").onclick = () => { navigator.clipboard.writeText(prompt()); toast("Encargo copiado: pégalo en Claude"); };
-    const ponEstado = async est => { const st = { ...leerPiezas(l), [pieza]: est }; await guardar("libros", { ...l, piezas_estado: JSON.stringify(st) }); };
+    const actual = () => DB.libros.find(x => x.id === l.id) || l;
+    const ponEstado = async est => { const la = actual(), st = { ...leerPiezas(la), [pieza]: est }; await guardar("libros", { ...la, piezas_estado: JSON.stringify(st) }); };
+    const guardarTitulo = async () => {
+      const ti = $("#peTitulo"), le = $("#peLema"); if (!ti) return;
+      const la = actual(), nt = ti.value.trim() || la.titulo, nl = le.value.trim();
+      if (nt !== la.titulo || nl !== (la.lema || "")) await guardar("libros", { ...la, titulo: nt, lema: nl, titulo_auto: "" });
+    };
     m.querySelectorAll("[data-st]").forEach(b => b.onclick = async () => { await ponEstado(b.dataset.st); pintar(); });
     const guardarTexto = async () => {
+      await guardarTitulo();
       const v = $("#peTexto").value.trim();
       if (v !== (tx ? tx.contenido : "")) {
         if (!v && tx) { DB.textos = DB.textos.filter(t => t.id !== tx.id); guardarLocal(); if (API) try { await api({ action: "delete", tabla: "textos", id: tx.id }); } catch {} }
-        else if (v) await guardar("textos", { ...(tx || { id: uid("t"), libro: l.id, saga: l.saga || "", nino: "", tipo: pieza, clase: "texto", titulo: `${pieza} · ${l.titulo}` }), contenido: v, fecha: new Date().toISOString() });
+        else if (v) await guardar("textos", { ...(tx || { id: uid("t"), libro: l.id, saga: l.saga || "", nino: "", tipo: pieza, clase: "texto", titulo: `${pieza} · ${actual().titulo}` }), contenido: v, fecha: new Date().toISOString() });
       }
       return v;
     };
