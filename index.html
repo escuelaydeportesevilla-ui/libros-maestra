@@ -2,30 +2,91 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Gestor de Libros · Maestra</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Gestor de Libros</title>
+<meta name="description" content="Gestor de libros educativos: cuentos, novelas y manuales.">
+<meta name="theme-color" content="#1c1838">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/favicon-32.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Libros">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600&family=Literata:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700&family=Inter:wght@400;500;600;700&family=Literata:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css">
 </head>
-<body>
-<header>
-  <h1>Gestor de Libros <small>versión maestra</small></h1>
-  <span id="sync" class="sync">Local</span>
-</header>
-<nav id="tabs">
-  <button data-tab="catalogo" class="on">Catálogo</button>
-  <button data-tab="autor">Autor</button>
-  <button data-tab="ninos">Niños</button>
-  <button data-tab="sagas">Sagas</button>
-  <button data-tab="personajes">Personajes</button>
-  <button data-tab="texto">Generador de texto</button>
-  <button data-tab="imagenes">Prompts de imágenes</button>
-  <button data-tab="biblioteca">Biblioteca</button>
-  <button data-tab="ajustes">Ajustes</button>
-</nav>
-<main id="main"></main>
+<body class="bloqueado">
+
+<!-- Pantalla de acceso -->
+<div id="login">
+  <div class="cielo"></div>
+  <div class="login-arte">
+    <svg viewBox="0 0 400 300" aria-hidden="true">
+      <defs>
+        <radialGradient id="lg" cx="50%" cy="62%" r="50%"><stop offset="0" stop-color="#ffd98a" stop-opacity=".85"/><stop offset="1" stop-color="#ffd98a" stop-opacity="0"/></radialGradient>
+        <linearGradient id="lp" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#fffaf0"/><stop offset="1" stop-color="#efdfbd"/></linearGradient>
+      </defs>
+      <ellipse cx="200" cy="190" rx="190" ry="110" fill="url(#lg)"/>
+      <g class="sube" fill="#ffe7a8">
+        <path d="M200 40l5 14 14 5-14 5-5 14-5-14-14-5 14-5z"/>
+        <path d="M140 80l3 9 9 3-9 3-3 9-3-9-9-3 9-3z"/>
+        <path d="M266 70l4 10 10 4-10 4-4 10-4-10-10-4 10-4z"/>
+        <circle cx="112" cy="128" r="3"/><circle cx="292" cy="122" r="3"/><circle cx="236" cy="104" r="2.4"/><circle cx="168" cy="112" r="2.4"/>
+      </g>
+      <g class="letras" fill="#f3d48a" font-family="Cinzel, serif" font-size="18" opacity=".8">
+        <text x="120" y="160">A</text><text x="262" y="150">Z</text><text x="186" y="132">ñ</text>
+      </g>
+      <path d="M200 236c-38-18-88-20-148-8v-92c60-12 110-10 148 8z" fill="url(#lp)" stroke="#c9a24a" stroke-width="2.5"/>
+      <path d="M200 236c38-18 88-20 148-8v-92c-60-12-110-10-148 8z" fill="url(#lp)" stroke="#c9a24a" stroke-width="2.5"/>
+      <path d="M200 144v92" stroke="#c9a24a" stroke-width="2.5"/>
+      <g stroke="#d8c7a3" stroke-width="2.4" stroke-linecap="round" fill="none">
+        <path d="M74 158c36-7 70-6 102 4M74 176c36-7 70-6 102 4M74 194c36-7 70-6 102 4M74 212c36-7 70-6 102 4"/>
+        <path d="M224 162c32-10 66-11 102-4M224 180c32-10 66-11 102-4M224 198c32-10 66-11 102-4M224 216c32-10 66-11 102-4"/>
+      </g>
+      <path d="M52 228c60-12 110-10 148 8 38-18 88-20 148-8v10c-60-12-110-10-148 8-38-18-88-20-148-8z" fill="#0f0c24"/>
+    </svg>
+  </div>
+  <form id="login-form" autocomplete="on">
+    <div id="login-card">
+      <p class="login-marca">Escuela y Deporte</p>
+      <h1>Gestor de Libros</h1>
+      <p class="login-lema">Donde las ideas se convierten en libros</p>
+      <label class="login-campo">
+        <span>Contraseña</span>
+        <div class="pass">
+          <input id="login-clave" type="password" autocomplete="current-password" placeholder="Escribe tu clave" required>
+          <button type="button" id="login-ojo" aria-label="Ver contraseña"></button>
+        </div>
+      </label>
+      <button id="login-btn" class="b grande ancho">Entrar</button>
+      <p id="login-msg" role="alert"></p>
+      <details class="login-avanzado"><summary>Conexión</summary>
+        <label class="login-campo"><span>URL de la Sheet (Apps Script)</span><input id="login-url" type="url" placeholder="https://script.google.com/macros/s/…/exec"></label>
+      </details>
+    </div>
+  </form>
+</div>
+
+<!-- App -->
+<div id="app">
+  <aside id="lateral">
+    <div class="marca"><img src="icons/icon-192.png" alt=""><div><b>Gestor de Libros</b><small id="quien"></small></div></div>
+    <nav id="nav"></nav>
+    <div class="lateral-pie">
+      <span id="sync" class="sync"></span>
+      <button id="instalar" class="link" hidden>Instalar la app</button>
+      <button id="salir" class="link">Cerrar sesión</button>
+    </div>
+  </aside>
+  <header id="movil"><button id="hamb" aria-label="Menú"></button><b>Gestor de Libros</b></header>
+  <main id="main"></main>
+</div>
+<div id="modal"></div>
 <div id="toast"></div>
+
+<script src="config.js"></script>
 <script src="seed.js"></script>
 <script src="plantillas.js"></script>
 <script src="app.js"></script>

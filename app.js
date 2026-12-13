@@ -1,5 +1,5 @@
-// Taller de Libros · versión maestra
-// Datos en localStorage; si hay URL de Apps Script en Ajustes, se sincroniza con la Google Sheet.
+// Gestor de Libros · versión maestra
+// Datos en una Google Sheet a través de Apps Script, protegidos por contraseña. Copia local en el navegador.
 
 const TABLAS = ["libros", "autores", "sagas", "ninos", "personajes", "textos"];
 const LS = "taller-libros-v1";
@@ -8,13 +8,37 @@ const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "
 const uid = p => p + "_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
 let DB = { libros: [], autores: [], sagas: [], ninos: [], personajes: [], textos: [] };
-let API = localStorage.getItem(LS + "-api") || "";
+let API = localStorage.getItem(LS + "-api") || window.API_DEFAULT || "";
 let CLAVE = localStorage.getItem(LS + "-clave") || "";
+
+// ---------- iconos (trazos de 24×24) ----------
+const ICON = {
+  inicio: '<path d="M3 10.5 12 3l9 7.5V21h-6v-6H9v6H3z"/>',
+  catalogo: '<path d="M4 19.5V5a2 2 0 0 1 2-2h14v16H6a2 2 0 0 0-2 2zm0 0A2 2 0 0 0 6 22h14v-3"/>',
+  idea: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.8.8 1 1.5 1 2.5h6c0-1 .2-1.7 1-2.5A6 6 0 0 0 12 3z"/>',
+  texto: '<path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
+  imagenes: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/>',
+  sagas: '<path d="m12 2 10 5-10 5L2 7z"/><path d="m2 12 10 5 10-5M2 17l10 5 10-5"/>',
+  personajes: '<circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M16 3.5a4 4 0 0 1 0 8M22 21a7 7 0 0 0-4-6.3"/>',
+  ninos: '<circle cx="12" cy="12" r="9"/><path d="M8 14s1.5 2 4 2 4-2 4-2M9 9h.01M15 9h.01"/>',
+  biblioteca: '<rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v12h14V8M10 12h4"/>',
+  autor: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+  ajustes: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/>',
+  ojo: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  ojoNo: '<path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.1M6.6 6.6A17 17 0 0 0 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
+  salir: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>',
+  mas: '<path d="M12 5v14M5 12h14"/>',
+  volver: '<path d="M19 12H5M12 19l-7-7 7-7"/>',
+  chispa: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>',
+  copiar: '<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/>',
+  menu: '<path d="M3 6h18M3 12h18M3 18h18"/>'
+};
+const ico = (n, cls = "") => `<svg class="ico ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICON[n] || ""}</svg>`;
 
 // ---------- almacenamiento ----------
 function guardarLocal() { localStorage.setItem(LS, JSON.stringify(DB)); }
-function estado(txt, cls = "") { const s = $("#sync"); s.textContent = txt; s.className = "sync " + cls; }
-function toast(t) { const el = $("#toast"); el.textContent = t; el.classList.add("show"); setTimeout(() => el.classList.remove("show"), 1800); }
+function estado(txt, cls = "") { const s = $("#sync"); if (s) { s.innerHTML = `<i></i>${txt}`; s.className = "sync " + cls; } }
+function toast(t) { const el = $("#toast"); el.textContent = t; el.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove("show"), 1800); }
 
 async function api(body) {
   // text/plain evita la petición previa CORS con Apps Script
@@ -24,36 +48,42 @@ async function api(body) {
   return j;
 }
 
+// Devuelve "ok", "clave" o "red"
 async function cargar() {
   const local = localStorage.getItem(LS);
   DB = local ? JSON.parse(local) : structuredClone(window.SEED);
   TABLAS.forEach(t => DB[t] ||= []);
-  if (API) {
-    try {
-      estado("Sincronizando…");
-      const j = await api({ action: "all" });
-      const vacia = TABLAS.every(t => !(j.data[t] || []).length);
-      if (vacia) { await api({ action: "bulk", data: DB }); }
-      else { TABLAS.forEach(t => DB[t] = j.data[t] || []); }
-      estado("Google Sheet", "ok");
-    } catch (e) { estado(/clave/i.test(e.message) ? "Contraseña incorrecta" : "Sin conexión: local", "err"); console.error(e); }
-  } else estado("Solo en este navegador");
-  guardarLocal();
+  if (!API) { estado("Solo en este navegador"); return "ok"; }
+  try {
+    estado("Sincronizando…");
+    const j = await api({ action: "all" });
+    const vacia = TABLAS.every(t => !(j.data[t] || []).length);
+    if (vacia) await api({ action: "bulk", data: DB });
+    else TABLAS.forEach(t => DB[t] = j.data[t] || []);
+    guardarLocal();
+    estado("Conectado a la Sheet", "ok");
+    return "ok";
+  } catch (e) {
+    console.error(e);
+    if (/clave/i.test(e.message)) return "clave";
+    estado("Sin conexión: copia local", "err");
+    return "red";
+  }
 }
 
 async function guardar(tabla, obj) {
   const i = DB[tabla].findIndex(x => x.id === obj.id);
   if (i >= 0) DB[tabla][i] = obj; else DB[tabla].push(obj);
   guardarLocal();
-  if (API) try { await api({ action: "save", tabla, obj }); estado("Google Sheet", "ok"); } catch (e) { estado("Error al guardar", "err"); }
   toast("Guardado");
+  if (API) try { await api({ action: "save", tabla, obj }); estado("Conectado a la Sheet", "ok"); } catch (e) { estado("Error al guardar", "err"); }
 }
 async function borrar(tabla, id) {
   if (!confirm("¿Borrar este elemento?")) return;
   DB[tabla] = DB[tabla].filter(x => x.id !== id);
   guardarLocal();
-  if (API) try { await api({ action: "delete", tabla, id }); } catch (e) { estado("Error al borrar", "err"); }
   render();
+  if (API) try { await api({ action: "delete", tabla, id }); } catch (e) { estado("Error al borrar", "err"); }
 }
 
 // ---------- utilidades de formulario ----------
@@ -66,104 +96,310 @@ const sagaOpts = () => DB.sagas.map(s => [s.id, s.titulo]);
 const nombreSaga = id => (DB.sagas.find(s => s.id === id) || {}).titulo || "";
 let editando = {};
 
-// ---------- pestañas ----------
-let TAB = "catalogo";
-document.getElementById("tabs").addEventListener("click", e => {
-  const b = e.target.closest("button"); if (!b) return;
-  TAB = b.dataset.tab; editando = {};
-  document.querySelectorAll("#tabs button").forEach(x => x.classList.toggle("on", x === b));
-  render();
-});
+// ---------- navegación ----------
+const MENU = [
+  ["Escritorio", [["inicio", "Inicio"], ["catalogo", "Mis libros"]]],
+  ["Crear", [["texto", "Generador de texto"], ["imagenes", "Prompts de imágenes"]]],
+  ["Universo", [["sagas", "Sagas"], ["personajes", "Personajes"], ["ninos", "Protagonistas"]]],
+  ["Archivo", [["biblioteca", "Biblioteca"], ["autor", "Perfil del autor"], ["ajustes", "Ajustes"]]]
+];
+let TAB = "inicio";
+function ir(tab) { TAB = tab; editando = {}; if (tab !== "catalogo") LIBRO = null; document.body.classList.remove("menu-abierto"); render(); scrollTo(0, 0); }
+function pintarMenu() {
+  $("#nav").innerHTML = `<button class="cta" id="btnIdea">${ico("chispa")}Tengo una idea</button>` +
+    MENU.map(([g, items]) => `<div class="grupo">${g}</div>` + items.map(([k, t]) => `<button data-tab="${k}" class="${TAB === k ? "on" : ""}">${ico(k)}${t}</button>`).join("")).join("");
+  $("#nav").querySelectorAll("[data-tab]").forEach(b => b.onclick = () => ir(b.dataset.tab));
+  $("#btnIdea").onclick = abrirIdea;
+}
 
 const VISTAS = {};
-function render() { $("#main").innerHTML = VISTAS[TAB](); (VISTAS[TAB + "_on"] || (() => {}))(); }
+function render() {
+  pintarMenu();
+  const m = $("#main"); m.innerHTML = VISTAS[TAB](); m.classList.remove("entra"); void m.offsetWidth; m.classList.add("entra");
+  (VISTAS[TAB + "_on"] || (() => {}))();
+}
 
-// ---------- Catálogo de libros ----------
+// ---------- pantalla de acceso ----------
+function mostrarLogin(msg = "") {
+  document.body.classList.add("bloqueado");
+  $("#login-msg").textContent = msg;
+  $("#login-clave").value = "";
+  setTimeout(() => $("#login-clave").focus(), 50);
+}
+function initLogin() {
+  const inp = $("#login-clave"), ojo = $("#login-ojo");
+  ojo.innerHTML = ico("ojo");
+  ojo.onclick = () => { const ver = inp.type === "password"; inp.type = ver ? "text" : "password"; ojo.innerHTML = ico(ver ? "ojoNo" : "ojo"); ojo.setAttribute("aria-label", ver ? "Ocultar contraseña" : "Ver contraseña"); inp.focus(); };
+  $("#login-url").value = API;
+  $("#login-form").onsubmit = async e => {
+    e.preventDefault();
+    const btn = $("#login-btn"); btn.disabled = true; btn.textContent = "Abriendo…";
+    CLAVE = inp.value; API = $("#login-url").value.trim() || window.API_DEFAULT || "";
+    const r = await cargar();
+    btn.disabled = false; btn.textContent = "Entrar";
+    if (r === "clave") { $("#login-card").classList.remove("tiembla"); void $("#login-card").offsetWidth; $("#login-card").classList.add("tiembla"); $("#login-msg").textContent = "Esa no es la contraseña. Prueba otra vez."; return; }
+    if (r === "red") { $("#login-msg").textContent = "No consigo conectar con la Sheet. Revisa la conexión o la URL."; return; }
+    localStorage.setItem(LS + "-clave", CLAVE); localStorage.setItem(LS + "-api", API);
+    entrar();
+  };
+}
+function entrar() { document.body.classList.remove("bloqueado"); const a = DB.autores[0]; $("#quien").textContent = a ? a.nombre : ""; render(); }
+function salir() { CLAVE = ""; localStorage.removeItem(LS + "-clave"); localStorage.removeItem(LS); DB = structuredClone(window.SEED); mostrarLogin("Sesión cerrada."); }
+// ---------- libros: utilidades ----------
 const tipoOpts = () => Object.entries(TIPOS_LIBRO).map(([k, t]) => [k, t.nombre]);
 const leerPiezas = l => { try { return typeof l.piezas_estado === "string" ? JSON.parse(l.piezas_estado || "{}") : (l.piezas_estado || {}); } catch { return {}; } };
 const ESTADO_PIEZA = ["pendiente", "en curso", "hecho"];
 function progreso(l) {
   const piezas = piezasDeLibro(l), st = leerPiezas(l);
   const fin = ["Terminado", "A la venta"].includes(l.estado);
-  const hechas = piezas.filter(p => (st[p] || (fin ? "hecho" : "pendiente")) === "hecho").length;
-  return { piezas, st, fin, hechas, total: piezas.length };
+  const de = p => st[p] || (fin ? "hecho" : "pendiente");
+  const hechas = piezas.filter(p => de(p) === "hecho").length;
+  return { piezas, st, fin, de, hechas, total: piezas.length, pct: piezas.length ? Math.round(100 * hechas / piezas.length) : 0 };
 }
-let LIBRO = null; // id del libro abierto
-let FILTRO_CAT = "";
+let LIBRO = null;
+let FILTRO_CAT = "", FILTRO_EST = "";
 
+function portada(l, grande = false) {
+  const t = TIPOS_LIBRO[l.tipo] || TIPOS_LIBRO.cuento;
+  return `<div class="portada t-${esc(l.tipo || "cuento")}${grande ? " grande" : ""}">
+    <span class="p-tipo">${esc(t.nombre)}</span>
+    <span class="p-titulo">${esc(l.titulo || "Sin título")}</span>
+    ${l.lema ? `<span class="p-lema">${esc(l.lema)}</span>` : ""}
+    <span class="p-pie"></span></div>`;
+}
+const barra = pct => `<div class="barra"><i style="width:${pct}%"></i></div>`;
+function tarjetaLibro(x) {
+  const p = progreso(x);
+  return `<article class="tlibro" data-abrir="${x.id}">${portada(x)}
+    <div class="t-info"><h4>${esc(x.titulo)}</h4><p>${esc(x.destinatario || "")}</p>
+    <div class="t-meta"><span class="estado e-${esc((x.estado || "Idea").replace(/\s/g, "-"))}">${esc(x.estado || "Idea")}</span>${x.edicion ? `<span class="tag">${esc(x.edicion)}</span>` : ""}</div>
+    ${barra(p.pct)}<small>${p.hechas} de ${p.total} piezas</small></div></article>`;
+}
+function abrirLibro(id) { LIBRO = id; TAB = "catalogo"; editando = {}; render(); scrollTo(0, 0); }
+const enlazarTarjetas = () => $("#main").querySelectorAll("[data-abrir]").forEach(c => c.onclick = () => abrirLibro(c.dataset.abrir));
+
+// ---------- Inicio ----------
+function saludo() { const h = new Date().getHours(); return h < 14 ? "Buenos días" : h < 21 ? "Buenas tardes" : "Buenas noches"; }
+const FRASES = ["Cada gran libro empezó siendo una idea pequeña.", "Escribe para el niño que fuiste y para el adulto que acompaña.", "Un buen manual no solo enseña: se usa.", "Lo que está unido no puede romperse.", "Hoy es buen día para terminar un capítulo."];
+VISTAS.inicio = () => {
+  const a = DB.autores[0];
+  const nombre = a ? String(a.nombre).split(" ").slice(0, 2).join(" ") : "";
+  const enCurso = DB.libros.filter(l => !["Terminado", "A la venta"].includes(l.estado));
+  const recientes = [...DB.textos].sort((x, y) => (y.fecha || "").localeCompare(x.fecha || "")).slice(0, 4);
+  const frase = FRASES[new Date().getDate() % FRASES.length];
+  return `<section class="hero">
+    <div><p class="eyebrow">${saludo()}${nombre ? ", " + esc(nombre) : ""}</p>
+    <h1>¿Qué libro vamos a crear hoy?</h1><p class="hero-sub">${frase}</p>
+    <button class="b grande" id="heroIdea">${ico("chispa")}Tengo una idea</button></div>
+    <div class="hero-arte">${ARTE_LIBRO}</div></section>
+  <section class="kpis">${ESTADOS.map(e => { const n = DB.libros.filter(l => (l.estado || "Idea") === e).length; return `<button class="kpi" data-est="${esc(e)}"><b>${n}</b><span>${esc(e)}</span></button>`; }).join("")}</section>
+  <div class="dos">
+    <section><div class="sec-tit"><h3>En marcha</h3><button class="link" data-ir="catalogo">Ver todos</button></div>
+      ${enCurso.length ? `<div class="lista-libros">${enCurso.map(tarjetaLibro).join("")}</div>` : `<div class="vacio">${ico("idea")}<p>No hay libros en marcha. Pulsa <b>Tengo una idea</b> y empieza uno en un minuto.</p></div>`}</section>
+    <section><div class="sec-tit"><h3>Crear por tipo</h3></div>
+      <div class="tipos-mini">${Object.entries(TIPOS_LIBRO).map(([k, t]) => `<button class="tipo-mini t-${k}" data-tipo="${k}"><b>${esc(t.nombre)}</b><span>${esc(t.destinatario)}</span></button>`).join("")}</div>
+      <div class="sec-tit"><h3>Últimos textos</h3><button class="link" data-ir="biblioteca">Biblioteca</button></div>
+      ${recientes.length ? recientes.map(r => `<div class="reciente"><b>${esc(r.titulo)}</b><span>${esc((r.fecha || "").slice(0, 10))}</span></div>`).join("") : '<p class="muted">Aún no has guardado textos.</p>'}
+    </section></div>`;
+};
+VISTAS.inicio_on = () => {
+  $("#heroIdea").onclick = abrirIdea;
+  enlazarTarjetas();
+  $("#main").querySelectorAll("[data-ir]").forEach(b => b.onclick = () => ir(b.dataset.ir));
+  $("#main").querySelectorAll("[data-est]").forEach(b => b.onclick = () => { FILTRO_EST = b.dataset.est; FILTRO_CAT = ""; ir("catalogo"); });
+  $("#main").querySelectorAll("[data-tipo]").forEach(b => b.onclick = () => abrirIdea(b.dataset.tipo));
+};
+
+// ---------- «Tengo una idea» ----------
+function abrirIdea(tipoIni) {
+  let tipo = typeof tipoIni === "string" ? tipoIni : "cuento";
+  const m = $("#modal");
+  m.innerHTML = `<div class="modal-caja"><button class="cerrar" aria-label="Cerrar">×</button>
+    <p class="eyebrow">${ico("chispa")} Nueva idea</p><h2>Cuéntame tu idea</h2>
+    <form id="fIdea">
+      <textarea name="sinopsis" class="idea-txt" placeholder="Por ejemplo: un manual para monitores de campamento con casos reales de convivencia…" required></textarea>
+      <p class="paso">¿Qué tipo de libro será?</p>
+      <div class="tipos">${Object.entries(TIPOS_LIBRO).map(([k, t]) => `<button type="button" class="tipo t-${k}${k === tipo ? " on" : ""}" data-t="${k}"><b>${esc(t.nombre)}</b><span>${esc(t.destinatario)}</span><small>${esc(FORMATOS[t.formato])}</small></button>`).join("")}</div>
+      <div class="row">${campo("titulo", "Título provisional (opcional)", "")}${campo("destinatario", "¿Para quién?", TIPOS_LIBRO[tipo].destinatario)}</div>
+      <button class="b grande">${ico("chispa")}Convertir en libro</button>
+    </form></div>`;
+  m.classList.add("abierto");
+  const cerrar = () => m.classList.remove("abierto");
+  m.querySelector(".cerrar").onclick = cerrar;
+  m.onclick = e => { if (e.target === m) cerrar(); };
+  m.querySelectorAll("[data-t]").forEach(b => b.onclick = () => {
+    tipo = b.dataset.t; m.querySelectorAll("[data-t]").forEach(x => x.classList.toggle("on", x === b));
+    m.querySelector("[name=destinatario]").value = TIPOS_LIBRO[tipo].destinatario;
+  });
+  setTimeout(() => m.querySelector("textarea").focus(), 50);
+  $("#fIdea").onsubmit = async e => {
+    e.preventDefault();
+    const f = leer(e.target), t = TIPOS_LIBRO[tipo];
+    const titulo = f.titulo.trim() || f.sinopsis.trim().split(/\s+/).slice(0, 6).join(" ").replace(/[.,;:]$/, "") + "…";
+    const l = { id: uid("l"), titulo, tipo, estado: "Idea", destinatario: f.destinatario, formato: t.formato, estilo: t.estilo, capitulos: t.capitulos, autor: (DB.autores[0] || {}).id || "", sinopsis: f.sinopsis, lema: "", normativa: "", edicion: "", saga: "", piezas_estado: "" };
+    cerrar(); await guardar("libros", l); abrirLibro(l.id);
+  };
+}
+
+// ---------- Mis libros (catálogo) ----------
 VISTAS.catalogo = () => {
   if (LIBRO) return vistaLibro(DB.libros.find(x => x.id === LIBRO));
-  const l = editando.libros || {};
+  if (editando.libros) return formLibro(editando.libros);
+  const lista = DB.libros.filter(x => (!FILTRO_CAT || x.tipo === FILTRO_CAT) && (!FILTRO_EST || (x.estado || "Idea") === FILTRO_EST));
+  return `<div class="cabecera"><div><p class="eyebrow">Catálogo</p><h2>Mis libros</h2></div>
+    <button class="b" id="nuevo">${ico("mas")}Nuevo libro</button></div>
+  <div class="filtros"><div class="chips"><span class="chip${!FILTRO_CAT ? " on" : ""}" data-ft="">Todos</span>${Object.entries(TIPOS_LIBRO).map(([k, x]) => `<span class="chip${FILTRO_CAT === k ? " on" : ""}" data-ft="${k}">${x.nombre} · ${DB.libros.filter(b => b.tipo === k).length}</span>`).join("")}</div>
+    <select id="fest"><option value="">Cualquier estado</option>${ESTADOS.map(e => `<option${FILTRO_EST === e ? " selected" : ""}>${e}</option>`).join("")}</select></div>
+  ${lista.length ? `<div class="estanteria">${lista.map(tarjetaLibro).join("")}</div>` : `<div class="vacio">${ico("catalogo")}<p>No hay libros con este filtro.</p></div>`}`;
+};
+VISTAS.catalogo_on = () => {
+  if (LIBRO) return libroEventos();
+  if (editando.libros) return formLibroEventos();
+  $("#nuevo").onclick = abrirIdea;
+  $("#fest").onchange = e => { FILTRO_EST = e.target.value; render(); };
+  $("#main").querySelectorAll("[data-ft]").forEach(c => c.onclick = () => { FILTRO_CAT = c.dataset.ft; render(); });
+  enlazarTarjetas();
+};
+
+function formLibro(l) {
   const t = TIPOS_LIBRO[l.tipo || "cuento"];
-  const lista = DB.libros.filter(x => !FILTRO_CAT || x.tipo === FILTRO_CAT);
-  return `<h2>Catálogo de libros</h2>
-  ${DB.libros.length || API ? "" : '<p class="muted">Aún no hay datos. Pega en «Ajustes» la URL de la Google Sheet y tu contraseña para cargar tus libros.</p>'}
-  <details class="panel" ${l.id || !DB.libros.length ? "open" : ""}><summary><b>${l.id ? "Editar libro" : "Nuevo libro"}</b></summary>
-  <form id="f" style="border:0;padding:0;margin:12px 0 0">
+  return `<button class="link" id="volver">${ico("volver")}Volver al libro</button>
+  <div class="cabecera"><div><p class="eyebrow">Editar</p><h2>${esc(l.titulo || "Libro")}</h2></div></div>
+  <form id="f" class="panel">
     <div class="row">${campo("titulo", "Título", l.titulo)}${selector("tipo", "Tipo de libro", tipoOpts(), l.tipo || "cuento")}${selector("estado", "Estado", ESTADOS.map(e => [e, e]), l.estado || "Idea")}</div>
-    <div class="row">${campo("destinatario", "Destinatario", l.destinatario || t.destinatario)}${selector("formato", "Formato de página", Object.entries(FORMATOS), l.formato || t.formato)}${selector("estilo", "Estilo de página", Object.keys(ESTILOS_PAGINA).map(k => [k, k[0].toUpperCase() + k.slice(1)]), l.estilo || t.estilo)}</div>
+    <div class="row">${campo("destinatario", "Destinatario", l.destinatario || t.destinatario)}${selector("formato", "Formato de página", Object.entries(FORMATOS), l.formato || t.formato)}${selector("estilo", "Estilo de página", [["infantil", "Infantil ilustrado"], ["lectura", "Lectura"], ["tecnico", "Técnico"]], l.estilo || t.estilo)}</div>
     <div class="row">${campo("capitulos", "Capítulos o módulos", l.capitulos || t.capitulos, "number")}${selector("saga", "Saga (cuentos)", [["", "—"], ...sagaOpts()], l.saga)}${selector("autor", "Autor", [["", "—"], ...DB.autores.map(a => [a.id, a.nombre])], l.autor || (DB.autores[0] || {}).id)}</div>
     <div class="row">${campo("lema", "Subtítulo o lema", l.lema)}${campo("edicion", "Edición (familiar, comercial, versión…)", l.edicion)}</div>
     ${campo("sinopsis", "Sinopsis o idea", l.sinopsis, "area")}
     ${campo("normativa", "Normativa de referencia (manuales): una por línea, con enlace", l.normativa, "area")}
-    <p class="muted" id="cierre"><b>Criterio editorial:</b> ${esc(t.cierre)}</p>
-    <button class="b">${l.id ? "Guardar cambios" : "Crear libro"}</button> ${l.id ? '<button type="button" class="b b2" id="cancel">Cancelar</button>' : ""}
-  </form></details>
-  <div class="chips"><span class="chip${!FILTRO_CAT ? " on" : ""}" data-ft="">Todos (${DB.libros.length})</span>${Object.entries(TIPOS_LIBRO).map(([k, x]) => `<span class="chip${FILTRO_CAT === k ? " on" : ""}" data-ft="${k}">${x.nombre} (${DB.libros.filter(b => b.tipo === k).length})</span>`).join("")}</div>
-  <div class="grid">${lista.map(x => { const p = progreso(x); return `<div class="card libro" data-abrir="${x.id}">
-    <h4>${esc(x.titulo)}</h4><p class="muted">${esc((TIPOS_LIBRO[x.tipo] || {}).nombre)} · ${esc(x.destinatario)}</p>
-    <p><span class="tag">${esc(x.estado)}</span>${x.edicion ? `<span class="tag">${esc(x.edicion)}</span>` : ""}<span class="tag">${esc(FORMATOS[x.formato] || x.formato)}</span><span class="tag">${esc(x.estilo)}</span></p>
-    <div class="barra"><i style="width:${Math.round(100 * p.hechas / p.total)}%"></i></div><p class="muted">${p.hechas} de ${p.total} piezas</p></div>`; }).join("")}</div>`;
-};
-VISTAS.catalogo_on = () => {
-  if (LIBRO) return libroEventos();
-  fichaEventos("libros", "l", f => ({ ...f, capitulos: Number(f.capitulos) || "" }));
+    <p class="nota" id="cierre"><b>Criterio editorial:</b> ${esc(t.cierre)}</p>
+    <button class="b">Guardar cambios</button> <button type="button" class="b b2" id="cancel">Cancelar</button>
+  </form>`;
+}
+function formLibroEventos() {
+  const l = editando.libros;
+  const volver = () => { editando = {}; abrirLibro(l.id); };
+  $("#volver").onclick = volver; $("#cancel").onclick = volver;
   $("[name=tipo]").onchange = e => { const t = TIPOS_LIBRO[e.target.value]; const f = $("#f");
     f.destinatario.value = t.destinatario; f.formato.value = t.formato; f.estilo.value = t.estilo; f.capitulos.value = t.capitulos;
     $("#cierre").innerHTML = "<b>Criterio editorial:</b> " + esc(t.cierre); };
-  $("#main").querySelectorAll("[data-ft]").forEach(c => c.onclick = () => { FILTRO_CAT = c.dataset.ft; render(); });
-  $("#main").querySelectorAll("[data-abrir]").forEach(c => c.onclick = () => { LIBRO = c.dataset.abrir; render(); scrollTo(0, 0); });
-};
+  $("#f").onsubmit = async e => { e.preventDefault(); const f = leer(e.target); await guardar("libros", { ...l, ...f, capitulos: Number(f.capitulos) || "" }); volver(); };
+}
 
+// ---------- Ficha del libro ----------
 function vistaLibro(l) {
   if (!l) { LIBRO = null; return VISTAS.catalogo(); }
   const t = TIPOS_LIBRO[l.tipo] || TIPOS_LIBRO.cuento, p = progreso(l);
   const autor = DB.autores.find(a => a.id === l.autor);
   const prots = DB.ninos.filter(n => l.saga && n.saga === l.saga);
-  return `<p><button class="b b2" id="volver">← Catálogo</button></p>
-  <h2>${esc(l.titulo)}</h2>${l.lema ? `<p><i>${esc(l.lema)}</i></p>` : ""}
-  <div class="panel"><div class="row">
-    <p><b>Tipo</b><br>${esc(t.nombre)}</p><p><b>Destinatario</b><br>${esc(l.destinatario)}</p>
-    <p><b>Formato</b><br>${esc(FORMATOS[l.formato] || l.formato)}</p><p><b>Estilo</b><br>${esc(ESTILOS_PAGINA[l.estilo] || l.estilo)}</p>
-    <p><b>Estado</b><br>${esc(l.estado)}${l.edicion ? " · " + esc(l.edicion) : ""}</p><p><b>Autor</b><br>${esc(autor ? autor.nombre : "Sin asignar")}</p>
-  </div>
-  ${l.saga ? `<p><b>Saga:</b> ${esc(nombreSaga(l.saga))}${prots.length ? " · " + prots.map(n => esc(n.nombre)).join(", ") : ""}</p>` : ""}
-  ${l.sinopsis ? `<p><b>Sinopsis:</b> ${esc(l.sinopsis)}</p>` : ""}
-  <p class="muted"><b>Criterio editorial:</b> ${esc(t.cierre)}</p>
-  ${l.normativa ? `<p><b>Normativa de referencia:</b></p><ul>${String(l.normativa).split("\n").filter(Boolean).map(n => `<li>${esc(n).replace(/(https?:\/\/\S+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>')}</li>`).join("")}</ul>` : ""}
-  <p><button class="b b2" id="editar">Editar datos</button> <button class="b del" id="borrarL">Borrar libro</button></p></div>
-  <h3>Piezas del libro · ${p.hechas} de ${p.total}</h3>
-  <p class="muted">Pulsa una pieza para cambiar su estado: pendiente → en curso → hecho.</p>
-  <div class="barra"><i style="width:${Math.round(100 * p.hechas / p.total)}%"></i></div>
-  <div class="piezas">${p.piezas.map(x => { const s = p.st[x] || (p.fin ? "hecho" : "pendiente"); return `<span class="pieza ${s.replace(" ", "-")}" data-pz="${esc(x)}">${esc(x)}<small>${s}</small></span>`; }).join("")}</div>`;
+  const siguientes = p.piezas.filter(x => p.de(x) !== "hecho").slice(0, 3);
+  return `<button class="link" id="volver">${ico("volver")}Mis libros</button>
+  <section class="ficha">${portada(l, true)}
+    <div class="ficha-datos"><p class="eyebrow">${esc(t.nombre)}${l.edicion ? " · " + esc(l.edicion) : ""}</p>
+      <h2>${esc(l.titulo)}</h2>${l.lema ? `<p class="lema">${esc(l.lema)}</p>` : ""}
+      <div class="datos">
+        <div><span>Destinatario</span><b>${esc(l.destinatario)}</b></div>
+        <div><span>Formato</span><b>${esc(FORMATOS[l.formato] || l.formato)}</b></div>
+        <div><span>Estilo</span><b>${esc(({ infantil: "Infantil ilustrado", lectura: "Lectura", tecnico: "Técnico" })[l.estilo] || l.estilo || "")}</b></div>
+        <div><span>Autor</span><b>${esc(autor ? autor.nombre : "Sin asignar")}</b></div>
+        ${l.saga ? `<div><span>Saga</span><b>${esc(nombreSaga(l.saga))}</b></div>` : ""}
+        ${prots.length ? `<div><span>Protagonistas</span><b>${prots.map(n => esc(n.nombre)).join(", ")}</b></div>` : ""}
+      </div>
+      <div class="estado-sel"><span>Estado</span>${ESTADOS.map(e => `<button class="paso-est${(l.estado || "Idea") === e ? " on" : ""}" data-estado="${esc(e)}">${esc(e)}</button>`).join("")}</div>
+      <p class="acciones"><button class="b b2" id="editar">Editar datos</button> <button class="b del" id="borrarL">Borrar</button></p>
+    </div></section>
+  ${l.sinopsis ? `<section class="panel"><h3>La idea</h3><p>${esc(l.sinopsis)}</p></section>` : ""}
+  <section class="panel"><div class="sec-tit"><h3>Avance · ${p.pct}%</h3><span class="muted">${p.hechas} de ${p.total} piezas</span></div>${barra(p.pct)}
+    ${siguientes.length ? `<div class="siguientes"><p class="paso">Próximos pasos</p>${siguientes.map(x => `<div class="sig"><span>${esc(x)}</span><button class="b peq" data-prompt="${esc(x)}">${ico("chispa")}Escribir con Claude</button></div>`).join("")}</div>` : `<p class="nota">¡Todas las piezas terminadas! 🎉</p>`}
+    <p class="paso">Todas las piezas <span class="muted">· pulsa para cambiar: pendiente → en curso → hecho</span></p>
+    <div class="piezas">${p.piezas.map(x => { const s = p.de(x); return `<span class="pieza ${s.replace(" ", "-")}" data-pz="${esc(x)}"><i></i>${esc(x)}<small>${s}</small></span>`; }).join("")}</div>
+  </section>
+  <section class="panel nota-ed"><b>Criterio editorial</b><p>${esc(t.cierre)}</p>
+    ${l.normativa ? `<b>Normativa de referencia</b><ul>${String(l.normativa).split("\n").filter(Boolean).map(n => `<li>${esc(n).replace(/(https?:\/\/\S+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>')}</li>`).join("")}</ul>` : ""}</section>
+  <div id="promptOut"></div>`;
 }
 function libroEventos() {
   const l = DB.libros.find(x => x.id === LIBRO);
   $("#volver").onclick = () => { LIBRO = null; render(); };
   $("#editar").onclick = () => { editando.libros = l; LIBRO = null; render(); scrollTo(0, 0); };
-  $("#borrarL").onclick = async () => { await borrar("libros", l.id); LIBRO = null; render(); };
+  $("#borrarL").onclick = async () => { if (!confirm("¿Borrar este libro?")) return; DB.libros = DB.libros.filter(x => x.id !== l.id); guardarLocal(); LIBRO = null; render(); if (API) try { await api({ action: "delete", tabla: "libros", id: l.id }); } catch (e) { estado("Error al borrar", "err"); } };
+  $("#main").querySelectorAll("[data-estado]").forEach(b => b.onclick = async () => { await guardar("libros", { ...l, estado: b.dataset.estado }); render(); });
   $("#main").querySelectorAll("[data-pz]").forEach(el => el.onclick = async () => {
     const p = progreso(l), st = { ...p.st };
-    const actual = st[el.dataset.pz] || (p.fin ? "hecho" : "pendiente");
-    st[el.dataset.pz] = ESTADO_PIEZA[(ESTADO_PIEZA.indexOf(actual) + 1) % 3];
+    st[el.dataset.pz] = ESTADO_PIEZA[(ESTADO_PIEZA.indexOf(p.de(el.dataset.pz)) + 1) % 3];
     await guardar("libros", { ...l, piezas_estado: JSON.stringify(st) }); render();
   });
+  $("#main").querySelectorAll("[data-prompt]").forEach(b => b.onclick = () => mostrarPromptPieza(l, b.dataset.prompt));
 }
 
+// Prompt para escribir una pieza concreta del libro con Claude
+const PAUTAS_PIEZA = [
+  [/^Prólogo/, "Escribe el prólogo (300-500 palabras) dirigido a este destinatario, con un tono adecuado a su edad o perfil. Explica por qué existe el libro y cómo sacarle partido, sin destripar el contenido."],
+  [/^Dedicatoria/, "Propón 3 dedicatorias: cariñosas, algo bobitas, que inviten a pensar. Añade una versión general para la edición comercial, sin nombres reales."],
+  [/^Índice/, "Propón el índice completo con títulos atractivos y claros para cada capítulo, módulo o unidad, y una línea de qué trata cada uno."],
+  [/^Marco normativo/, "Redacta un marco normativo básico y accesible: lista corta de normas, leyes, decretos o protocolos aplicables en España (y en la comunidad autónoma si procede), con su nombre oficial, año, enlace oficial (BOE o boletín autonómico) y una frase sencilla de qué regula. Si es un curso reglado, indica los módulos obligatorios que fija la norma. Marca claramente cualquier dato que deba verificarse."],
+  [/^Bibliografía/, "Propón una bibliografía básica de 8-12 referencias reales y accesibles (libros, guías oficiales, webs institucionales) en formato APA 7. No inventes referencias: si no estás seguro de una, no la incluyas."],
+  [/^Glosario/, "Redacta un glosario de 15-25 términos clave con definiciones breves y claras."],
+  [/^Preguntas para pensar/, "Escribe 8 «Preguntas para pensar» sobre el libro. Cada una con una nota del personaje sabio, adaptada a la edad, que no da la respuesta sino otra forma de verlo."],
+  [/^Actividades en familia/, "Propón 8 actividades sencillas para hacer en familia, relacionadas con el deporte, el juego o el tiempo libre, con material, duración y qué se trabaja."],
+  [/^Perfil profesional/, "Redacta la página «Sobre el autor» (120-180 palabras) a partir de su perfil, en tercera persona, cercana y profesional."],
+  [/^(Portada|Contraportada)/, "Propón 3 opciones de título y lema, y el texto de contraportada (sinopsis de 80-120 palabras y edad o público recomendado)."],
+  [/^(Capítulo|Módulo|Unidad) \d+/, "Escribe esta pieza completa siguiendo el criterio editorial del tipo de libro, con título propio."],
+  [/^Prompts de imágenes/, "Prepara una lista de 15 escenas para ilustrar (portada, contraportada, una por capítulo y extras), una línea cada una."]
+];
+function promptPieza(l, pieza) {
+  const t = TIPOS_LIBRO[l.tipo] || TIPOS_LIBRO.cuento, a = DB.autores.find(x => x.id === l.autor) || {};
+  const s = DB.sagas.find(x => x.id === l.saga);
+  const pauta = (PAUTAS_PIEZA.find(([re]) => re.test(pieza)) || [, "Escribe esta pieza del libro siguiendo el criterio editorial."])[1];
+  return `Eres un editor y autor de libros educativos en español de España, del ámbito del deporte, el ocio y el tiempo libre.
+
+LIBRO: «${l.titulo}»${l.lema ? ` — ${l.lema}` : ""}
+Tipo: ${t.nombre}
+Destinatario: ${l.destinatario}
+Estilo de página: ${ESTILOS_PAGINA[l.estilo] || l.estilo}
+Extensión prevista: ${l.capitulos || t.capitulos} capítulos o módulos
+Idea o sinopsis: ${l.sinopsis || "(sin sinopsis aún)"}
+${s ? `Saga: ${s.titulo}. Mensaje: ${s.mensaje}. Trama común: ${s.trama}\n` : ""}${l.normativa ? `Normativa de referencia indicada por el autor:\n${l.normativa}\n` : ""}${a.nombre ? `Autor: ${a.nombre}${a.titulacion ? ", " + a.titulacion : ""}${a.experiencia ? ". Experiencia: " + a.experiencia : ""}\n` : ""}
+CRITERIO EDITORIAL DE ESTE TIPO DE LIBRO: ${t.cierre}
+
+PIEZA A ESCRIBIR: ${pieza}
+${pauta}`;
+}
+function mostrarPromptPieza(l, pieza) {
+  const txt = promptPieza(l, pieza);
+  $("#promptOut").innerHTML = `<section class="panel destacado"><div class="sec-tit"><h3>${ico("chispa")} Prompt: ${esc(pieza)}</h3><button class="b peq" id="cpP">${ico("copiar")}Copiar</button></div>
+    <p class="muted">Cópialo en Claude. Cuando tengas el texto, pégalo abajo y se guarda en la Biblioteca asociado a este libro.</p>
+    <textarea class="out" id="outP">${esc(txt)}</textarea>
+    <label>Resultado<textarea id="resP" style="min-height:140px"></textarea></label>
+    <button class="b" id="gdP">Guardar en la Biblioteca y marcar «en curso»</button></section>`;
+  $("#promptOut").scrollIntoView({ behavior: "smooth" });
+  $("#cpP").onclick = () => { navigator.clipboard.writeText($("#outP").value); toast("Copiado"); };
+  $("#gdP").onclick = async () => {
+    const v = $("#resP").value.trim(); if (!v) return toast("Pega primero el resultado");
+    await guardar("textos", { id: uid("t"), saga: l.saga || "", libro: l.id, tipo: pieza, clase: "texto", titulo: `${pieza} · ${l.titulo}`, contenido: v, fecha: new Date().toISOString() });
+    const st = { ...leerPiezas(l) }; if ((st[pieza] || "pendiente") === "pendiente") st[pieza] = "en curso";
+    await guardar("libros", { ...l, piezas_estado: JSON.stringify(st) }); render();
+  };
+}
+
+// Ilustración: libro abierto con estrellas e ideas que salen de él
+const ARTE_LIBRO = `<svg viewBox="0 0 320 240" aria-hidden="true">
+  <defs><radialGradient id="glow" cx="50%" cy="60%" r="50%"><stop offset="0" stop-color="#ffd98a" stop-opacity=".9"/><stop offset="1" stop-color="#ffd98a" stop-opacity="0"/></radialGradient>
+  <linearGradient id="pag" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#fffaf0"/><stop offset="1" stop-color="#f1e3c4"/></linearGradient></defs>
+  <ellipse cx="160" cy="150" rx="150" ry="90" fill="url(#glow)"/>
+  <g class="estrellas" fill="#ffe7a8">
+    <path d="M160 30l4 11 11 4-11 4-4 11-4-11-11-4 11-4z"/><path d="M110 60l2.5 7 7 2.5-7 2.5-2.5 7-2.5-7-7-2.5 7-2.5z"/>
+    <path d="M214 52l3 8 8 3-8 3-3 8-3-8-8-3 8-3z"/><circle cx="88" cy="100" r="2.5"/><circle cx="238" cy="96" r="2.5"/><circle cx="190" cy="80" r="2"/><circle cx="134" cy="88" r="2"/></g>
+  <path d="M160 186c-30-14-70-16-118-6v-74c48-10 88-8 118 6z" fill="url(#pag)" stroke="#c9a24a" stroke-width="2"/>
+  <path d="M160 186c30-14 70-16 118-6v-74c-48-10-88-8-118 6z" fill="url(#pag)" stroke="#c9a24a" stroke-width="2"/>
+  <path d="M160 112v74" stroke="#c9a24a" stroke-width="2"/>
+  <g stroke="#d8c7a3" stroke-width="2" stroke-linecap="round" fill="none"><path d="M60 122c30-6 56-5 82 3M60 136c30-6 56-5 82 3M60 150c30-6 56-5 82 3M60 164c30-6 56-5 82 3"/><path d="M178 125c26-8 52-9 82-3M178 139c26-8 52-9 82-3M178 153c26-8 52-9 82-3M178 167c26-8 52-9 82-3"/></g>
+  <path d="M42 180c48-10 88-8 118 6 30-14 70-16 118-6v8c-48-10-88-8-118 6-30-14-70-16-118-6z" fill="#2c2550"/>
+</svg>`;
 // ---------- Perfil profesional del autor ----------
 VISTAS.autor = () => {
   const a = editando.autores || DB.autores[0] || {};
-  return `<h2>Perfil profesional del autor</h2>
+  return `<div class="cabecera"><div><p class="eyebrow">Archivo</p><h2>Perfil profesional del autor</h2></div></div>
   <p class="muted">Se guarda una vez y entra en todos los libros: la versión corta en la contraportada y la larga en la página final.</p>
   <form id="f">
     <div class="row">${campo("nombre", "Nombre completo", a.nombre)}${campo("titulacion", "Titulación y cargos", a.titulacion)}${campo("web", "Web o contacto público", a.web)}</div>
@@ -195,7 +431,7 @@ VISTAS.autor_on = () => {
 // ---------- Niños ----------
 VISTAS.ninos = () => {
   const n = editando.ninos || {};
-  return `<h2>Fichas de los niños</h2>
+  return `<div class="cabecera"><div><p class="eyebrow">Universo</p><h2>Protagonistas</h2></div></div>
   <form id="f">
     <div class="row">${campo("nombre", "Nombre", n.nombre)}${campo("edad", "Edad", n.edad, "number")}${selector("saga", "Saga", sagaOpts(), n.saga)}</div>
     <div class="row">${campo("rol", "Su héroe (caballero, mago, amazona…)", n.rol)}${campo("valor", "Valor a trabajar", n.valor)}${selector("estilo", "Estilo de ilustración", Object.keys(ESTILOS).map(k => [k, k]), n.estilo)}</div>
@@ -226,7 +462,7 @@ function fichaEventos(tabla, pref, ajustar = f => f) {
 // ---------- Sagas ----------
 VISTAS.sagas = () => {
   const s = editando.sagas || {};
-  return `<h2>Sagas</h2>
+  return `<div class="cabecera"><div><p class="eyebrow">Universo</p><h2>Sagas</h2></div></div>
   <form id="f">
     <div class="row">${campo("titulo", "Título de la saga", s.titulo)}${campo("lema", "Lema", s.lema)}${campo("capitulos", "Capítulos por libro", s.capitulos || 12, "number")}${campo("comunes", "Capítulos comunes", s.comunes || "1, 2, 11, 12")}</div>
     ${campo("mensaje", "Mensaje de fondo", s.mensaje, "area")}
@@ -245,7 +481,7 @@ VISTAS.sagas_on = () => fichaEventos("sagas", "s", f => ({ ...f, capitulos: Numb
 // ---------- Personajes ----------
 VISTAS.personajes = () => {
   const p = editando.personajes || {};
-  return `<h2>Personajes secundarios</h2>
+  return `<div class="cabecera"><div><p class="eyebrow">Universo</p><h2>Personajes secundarios</h2></div></div>
   <p class="muted">Los niños protagonistas están en «Niños». Aquí van el resto: padres, guía, sabio, animales, villano…</p>
   <form id="f">
     <div class="row">${campo("nombre", "Nombre (edición familiar)", p.nombre)}${campo("comercial", "Nombre en la edición comercial", p.comercial)}${selector("saga", "Saga", sagaOpts(), p.saga)}</div>
@@ -278,7 +514,7 @@ const pautaEdad = e => e <= 7 ? "Frases cortas, vocabulario sencillo, mucha repe
 let GEN = { tipo: "problema" };
 VISTAS.texto = () => {
   const n = DB.ninos.find(x => x.id === GEN.nino) || DB.ninos[0] || {};
-  return `<h2>Generador de texto</h2>
+  return `<div class="cabecera"><div><p class="eyebrow">Crear</p><h2>Generador de texto</h2></div></div>
   <p class="muted">Rellena y pulsa «Crear prompt». Cópialo en Claude, y guarda el resultado en la Biblioteca.</p>
   <div class="panel">
     <div class="chips">${Object.entries(TIPOS).map(([k, [t]]) => `<span class="chip${GEN.tipo === k ? " on" : ""}" data-tipo="${k}">${t}</span>`).join("")}</div>
@@ -352,7 +588,7 @@ VISTAS.imagenes = () => {
   const n = DB.ninos.find(x => x.id === IMG.nino) || DB.ninos[0] || {};
   const pers = DB.personajes.filter(p => p.saga === n.saga);
   const otros = DB.ninos.filter(x => x.saga === n.saga && x.id !== n.id);
-  return `<h2>Prompts de imágenes</h2>
+  return `<div class="cabecera"><div><p class="eyebrow">Crear</p><h2>Prompts de imágenes</h2></div></div>
   <p class="muted">Una escena por línea (como «Capítulo 3: …»). Puedes escribirlas en español; los rasgos fijos y el estilo se añaden en inglés a cada texto.</p>
   <form class="panel" id="g">
     <div class="row">${selector("nino", "Libro de", DB.ninos.map(x => [x.id, x.nombre]), n.id)}
@@ -397,7 +633,7 @@ VISTAS.imagenes_on = () => {
 let FILTRO = "";
 VISTAS.biblioteca = () => {
   const lista = DB.textos.filter(t => !FILTRO || JSON.stringify(t).toLowerCase().includes(FILTRO.toLowerCase())).sort((a, b) => (b.fecha || "").localeCompare(a.fecha || ""));
-  return `<h2>Biblioteca</h2>
+  return `<div class="cabecera"><div><p class="eyebrow">Archivo</p><h2>Biblioteca</h2></div></div>
   <div class="panel"><input id="q" placeholder="Buscar por niño, tipo o palabra…" value="${esc(FILTRO)}"></div>
   ${lista.length ? "" : '<p class="muted">Aún no hay textos guardados. Créalos desde los generadores.</p>'}
   ${lista.map(t => `<div class="prompt"><b>${esc(t.titulo)}</b> <span class="tag">${esc(t.clase)}</span><span class="tag">${esc(nombreSaga(t.saga))}</span>
@@ -412,22 +648,42 @@ VISTAS.biblioteca_on = () => {
   $("#main").querySelectorAll("[data-del]").forEach(b => b.onclick = () => borrar("textos", b.dataset.del));
 };
 
+
 // ---------- Ajustes ----------
-VISTAS.ajustes = () => `<h2>Ajustes</h2>
-  <div class="panel">
-    <label>URL de la aplicación web de Apps Script (la Google Sheet)<input id="api" value="${esc(API)}" placeholder="https://script.google.com/macros/s/…/exec"></label>
-    <label>Contraseña de acceso (la misma que pusiste en Code.gs)<input id="clave" type="password" value="${esc(CLAVE)}"></label>
+VISTAS.ajustes = () => `<div class="cabecera"><div><p class="eyebrow">Archivo</p><h2>Ajustes</h2></div></div>
+  <div class="panel"><h3>Conexión con la Sheet</h3>
+    <label>URL de la aplicación web de Apps Script<input id="api" value="${esc(API)}" placeholder="https://script.google.com/macros/s/…/exec"></label>
     <button class="b" id="conectar">Guardar y sincronizar</button>
-    <p class="muted">Sin URL, los datos se guardan solo en este navegador. Con URL, se leen y se guardan en la Sheet.</p>
+    <p class="muted">La contraseña se pide al entrar. Para cambiarla, edita la línea <code>const CLAVE</code> de Code.gs, crea una versión nueva de la implementación y vuelve a entrar.</p>
   </div>
+  <div class="panel"><h3>Instalar la app</h3>
+    <p class="muted">En el ordenador (Chrome o Edge): icono de instalar en la barra de direcciones. En Android: menú ⋮ → «Instalar aplicación». En iPhone o iPad (Safari): Compartir → «Añadir a pantalla de inicio».</p>
+    <button class="b b2" id="instalar2" ${INSTALAR ? "" : "hidden"}>Instalar ahora</button></div>
   <div class="panel"><h3>Copia de seguridad</h3>
     <button class="b b2" id="exp">Descargar todo (JSON)</button>
-    <label>Importar JSON<input type="file" id="imp" accept=".json"></label>
-    </div>`;
+    <label>Importar JSON<input type="file" id="imp" accept=".json"></label></div>`;
 VISTAS.ajustes_on = () => {
-  $("#conectar").onclick = async () => { API = $("#api").value.trim(); CLAVE = $("#clave").value; localStorage.setItem(LS + "-api", API); localStorage.setItem(LS + "-clave", CLAVE); await cargar(); toast(API ? "Conectado" : "Modo local"); };
-  $("#exp").onclick = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(DB, null, 2)], { type: "application/json" })); a.download = "taller-libros.json"; a.click(); };
+  $("#conectar").onclick = async () => { API = $("#api").value.trim(); localStorage.setItem(LS + "-api", API); const r = await cargar(); if (r === "clave") return mostrarLogin("Vuelve a escribir la contraseña."); toast(r === "ok" ? "Conectado" : "Sin conexión"); };
+  $("#exp").onclick = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(DB, null, 2)], { type: "application/json" })); a.download = "gestor-libros.json"; a.click(); };
   $("#imp").onchange = async e => { const t = await e.target.files[0].text(); DB = JSON.parse(t); guardarLocal(); if (API) await api({ action: "bulk", data: DB }); toast("Importado"); };
+  const i2 = $("#instalar2"); if (i2) i2.onclick = instalar;
 };
 
-cargar().then(render);
+// ---------- instalación como app ----------
+let INSTALAR = null;
+window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); INSTALAR = e; $("#instalar").hidden = false; });
+async function instalar() { if (!INSTALAR) return; INSTALAR.prompt(); await INSTALAR.userChoice; INSTALAR = null; $("#instalar").hidden = true; }
+if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").catch(() => {});
+
+// ---------- arranque ----------
+(async function init() {
+  $("#hamb").innerHTML = ico("menu");
+  $("#hamb").onclick = () => document.body.classList.toggle("menu-abierto");
+  $("#salir").onclick = salir;
+  $("#instalar").onclick = instalar;
+  initLogin();
+  if (!CLAVE) return mostrarLogin();
+  const r = await cargar();
+  if (r === "clave") return mostrarLogin("La contraseña ha cambiado. Escríbela de nuevo.");
+  entrar();
+})();
