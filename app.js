@@ -693,7 +693,31 @@ VISTAS.ajustes_on = () => {
 let INSTALAR = null;
 window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); INSTALAR = e; $("#instalar").hidden = false; });
 async function instalar() { if (!INSTALAR) return; INSTALAR.prompt(); await INSTALAR.userChoice; INSTALAR = null; $("#instalar").hidden = true; }
-if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").catch(() => {});
+if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
+
+// ---------- actualizaciones: nueva versión de la app y datos frescos de la Sheet ----------
+const APP_V = "8"; // súbelo junto con version.json en cada publicación
+async function comprobarVersion() {
+  try {
+    const j = await (await fetch("version.json?t=" + Date.now(), { cache: "no-store" })).json();
+    if (String(j.v) !== APP_V && !$("#nuevaVersion")) {
+      const b = document.createElement("div"); b.id = "nuevaVersion"; b.className = "nueva-version";
+      b.innerHTML = `<span>${ico("chispa")}Hay una versión nueva de la app.</span><button class="b peq">Actualizar ahora</button>`;
+      b.querySelector("button").onclick = actualizarApp; document.body.appendChild(b);
+    }
+  } catch {}
+}
+async function actualizarApp() {
+  try { if ("caches" in window) for (const k of await caches.keys()) await caches.delete(k); } catch {}
+  try { const r = await navigator.serviceWorker?.getRegistration(); if (r) await r.update(); } catch {}
+  location.reload();
+}
+async function refrescarDatos() {
+  if (!CLAVE || !API || $("#modal").classList.contains("abierto") || document.activeElement?.matches("input,textarea,select")) return;
+  const r = await cargar(); if (r === "ok") render();
+}
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { comprobarVersion(); refrescarDatos(); } });
+setInterval(comprobarVersion, 5 * 60 * 1000);
 
 // ---------- arranque ----------
 (async function init() {
@@ -707,6 +731,7 @@ if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.ser
   const r = await cargar();
   if (r === "clave") return mostrarLogin("La contraseña ha cambiado. Escríbela de nuevo.");
   entrar();
+  comprobarVersion();
 })();
 
 
