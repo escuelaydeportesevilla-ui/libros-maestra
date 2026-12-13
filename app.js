@@ -256,6 +256,18 @@ async function imagenesDeZip(file) {
   }
   return out;
 }
+function encargoMaquetacion(l) {
+  const piezas = piezasDeLibro(l), con = piezas.filter(p => imagenPieza(l, p));
+  return `MAQUETAR EL LIBRO «${l.titulo}»${l.lema ? ` — ${l.lema}` : ""}
+
+Los textos están en la Sheet «Libros Infantiles · Maestra», pestaña textos, filas con libro = ${l.id} (clase «texto»; usa la más reciente de cada pieza). Las imágenes de la app son copias reducidas: te adjunto en este hilo los originales en alta resolución (zip), con nombres portada.png, contraportada.png, modulo_1.png…
+
+Formato: ${FORMATOS[l.formato] || l.formato}. Estilo de página: ${ESTILOS_PAGINA[l.estilo] || l.estilo}.
+Orden de las piezas: ${piezas.join(" · ")}.
+Piezas con imagen en la app: ${con.length ? con.join(", ") : "ninguna"}.
+
+Quiero dos PDF: uno de lectura (comprimido, para la app) y otro de imprenta (interior y cubiertas por separado, según los requisitos de 360imprimir). Sube el de lectura a la carpeta de Drive «Gestor de Libros · PDF» y dame su enlace para pegarlo en la app (Editar datos → Enlace al PDF).`;
+}
 async function quitarImagenPieza(l, pieza) {
   const id = idImagen(l, pieza); DB.textos = DB.textos.filter(t => t.id !== id); guardarLocal();
   if (API) try { await api({ action: "delete", tabla: "textos", id }); } catch {}
@@ -415,6 +427,7 @@ function vistaLibro(l) {
       </div>
       ${(() => { const si = situacion(l), k = ESTADOS.indexOf(si.estado); return `<div class="camino">${ESTADOS.map((e, j) => `<span class="${j < k ? "hecho" : j === k ? "on" : ""}">${j < k ? "✓ " : ""}${esc(e)}</span>`).join("")}</div>
       <p class="camino-que">${ico("chispa")}<span>${esc(si.que)}</span>
+        ${si.estado === "Maquetando" ? `<button class="b peq" id="encMaq">${ico("copiar")}Copiar encargo de maquetación</button>` : ""}
         ${si.estado === "Revisión" ? `<button class="b peq" data-estado="Terminado">Marcar como terminado</button>` : ""}
         ${si.estado === "Terminado" ? `<button class="b peq" data-estado="A la venta">Poner a la venta</button><button class="link" data-estado="">Reabrir</button>` : ""}
         ${si.estado === "A la venta" ? `<button class="link" data-estado="Terminado">Retirar de la venta</button>` : ""}</p>`; })()}
@@ -442,6 +455,7 @@ function libroEventos() {
   $("#leer").onclick = () => abrirLectura(l);
   const pt = $("#proponerTit"); if (pt) pt.onclick = () => abrirPieza(l, "Portada");
   $("#subirImgs").onclick = () => $("#fileImgs").click();
+  const em = $("#encMaq"); if (em) em.onclick = () => { navigator.clipboard.writeText(encargoMaquetacion(l)); toast("Encargo copiado: pégalo en el hilo de este libro"); };
   $("#fileImgs").onchange = async e => { let fs = [...e.target.files]; e.target.value = ""; if (!fs.length) return;
     const zips = fs.filter(f => /\.zip$/i.test(f.name) || f.type.includes("zip"));
     if (zips.length) { toast("Abriendo el zip…"); try { for (const z of zips) fs.push(...await imagenesDeZip(z)); } catch (err) { return toast("No he podido abrir el zip"); } }
@@ -856,7 +870,7 @@ async function instalar() { if (!INSTALAR) return; INSTALAR.prompt(); await INST
 if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 
 // ---------- actualizaciones: nueva versión de la app y datos frescos de la Sheet ----------
-const APP_V = "17"; // súbelo junto con version.json en cada publicación
+const APP_V = "18"; // súbelo junto con version.json en cada publicación
 async function comprobarVersion() {
   try {
     const j = await (await fetch("version.json?t=" + Date.now(), { cache: "no-store" })).json();
