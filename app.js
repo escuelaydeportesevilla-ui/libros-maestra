@@ -143,7 +143,11 @@ function initLogin() {
     entrar();
   };
 }
-function entrar() { document.body.classList.remove("bloqueado"); const a = DB.autores[0]; $("#quien").textContent = a ? a.nombre : ""; render(); }
+function pintarAutor() {
+  const a = DB.autores[0];
+  $("#autorMini").innerHTML = a ? `<span class="avatar">${a.foto ? `<img src="${esc(a.foto)}" alt="">` : ico("autor")}</span><span><b>${esc(String(a.nombre).split(" ").slice(0, 2).join(" "))}</b><small>Ver perfil</small></span>` : "";
+}
+function entrar() { document.body.classList.remove("bloqueado"); pintarAutor(); render(); }
 function salir() { CLAVE = ""; localStorage.removeItem(LS + "-clave"); localStorage.removeItem(LS); DB = structuredClone(window.SEED); mostrarLogin("Sesión cerrada."); }
 // ---------- libros: utilidades ----------
 const tipoOpts = () => Object.entries(TIPOS_LIBRO).map(([k, t]) => [k, t.nombre]);
@@ -190,7 +194,7 @@ VISTAS.inicio = () => {
   const recientes = DB.textos.filter(t => t.clase !== "portada").sort((x, y) => (y.fecha || "").localeCompare(x.fecha || "")).slice(0, 4);
   const frase = FRASES[new Date().getDate() % FRASES.length];
   return `<section class="hero">
-    <div><p class="eyebrow">${saludo()}${nombre ? ", " + esc(nombre) : ""}</p>
+    <div><p class="eyebrow">${a && a.foto ? `<img class="avatar-hero" src="${esc(a.foto)}" alt="">` : ""}${saludo()}${nombre ? ", " + esc(nombre) : ""}</p>
     <h1>¿Qué libro vamos a crear hoy?</h1><p class="hero-sub">${frase}</p>
     <button class="b grande" id="heroIdea">${ico("chispa")}Tengo una idea</button></div>
     <div class="hero-arte">${ARTE_LIBRO}</div></section>
@@ -413,13 +417,17 @@ const ARTE_LIBRO = `<svg viewBox="0 0 320 240" aria-hidden="true">
 VISTAS.autor = () => {
   const a = editando.autores || DB.autores[0] || {};
   return `<div class="cabecera"><div><p class="eyebrow">Archivo</p><h2>Perfil profesional del autor</h2></div></div>
+  ${a.id ? `<section class="perfil-hero">
+    <div class="avatar-xl">${a.foto ? `<img src="${esc(a.foto)}" alt="${esc(a.nombre)}">` : ico("autor")}</div>
+    <div><p class="eyebrow">Autor</p><h3>${esc(a.nombre)}</h3><p>${esc(a.titulacion || "Añade tu titulación y cargos")}</p>
+      <button class="b b2 peq" id="cambiarFoto">${ico("imagenes")}${a.foto ? "Cambiar foto" : "Subir foto"}</button><input type="file" id="fileFoto" accept="image/*" hidden></div>
+  </section>` : ""}
   <p class="muted">Se guarda una vez y entra en todos los libros: la versión corta en la contraportada y la larga en la página final.</p>
-  <form id="f">
+  <form id="f" class="panel">
     <div class="row">${campo("nombre", "Nombre completo", a.nombre)}${campo("titulacion", "Titulación y cargos", a.titulacion)}${campo("web", "Web o contacto público", a.web)}</div>
     ${campo("experiencia", "Experiencia profesional (deporte, ocio y tiempo libre, educación…)", a.experiencia, "area")}
     ${campo("bio_corta", "Biografía corta (2-3 líneas, para contraportada)", a.bio_corta, "area")}
     ${campo("bio_larga", "Biografía larga (página «Sobre el autor»)", a.bio_larga, "area")}
-    ${campo("foto", "Enlace a una foto (opcional)", a.foto)}
     <button class="b">${a.id ? "Guardar perfil" : "Crear perfil"}</button>
     ${a.id ? `<button type="button" class="b b2" id="promptBio">Crear prompt para redactar la biografía</button>` : ""}
   </form>
@@ -431,6 +439,9 @@ VISTAS.autor_on = () => {
   const a = editando.autores || DB.autores[0];
   if (a && !editando.autores) editando.autores = a;
   fichaEventos("autores", "a");
+  const cf = $("#cambiarFoto"); if (cf) { cf.onclick = () => $("#fileFoto").click();
+    $("#fileFoto").onchange = async e => { const f = e.target.files[0]; if (!f) return; toast("Preparando foto…");
+      try { const foto = await reducirImagen(f); const cur = DB.autores.find(x => x.id === editando.autores.id); await guardar("autores", { ...cur, foto }); editando = {}; pintarAutor(); render(); } catch { toast("No he podido leer esa imagen"); } }; }
   const o = $("#otro"); if (o) o.onclick = () => { editando.autores = { nuevo: true }; render(); };
   if (editando.autores && editando.autores.nuevo) { editando.autores = {}; }
   const pb = $("#promptBio"); if (pb) pb.onclick = () => {
@@ -693,6 +704,7 @@ if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.ser
   $("#hamb").innerHTML = ico("menu");
   $("#hamb").onclick = () => document.body.classList.toggle("menu-abierto");
   $("#salir").onclick = salir;
+  $("#autorMini").onclick = () => ir("autor");
   $("#instalar").onclick = instalar;
   initLogin();
   if (!CLAVE) return mostrarLogin();

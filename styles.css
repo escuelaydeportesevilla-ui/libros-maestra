@@ -270,3 +270,21 @@ main > button.link{margin-bottom:14px}
 
 .aviso-titulo{margin:10px 0 0;font-size:13.5px;color:var(--suave);display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .aviso-titulo .link{color:#8a6414;font-weight:600}
+
+/* ---------- autor ---------- */
+.avatar{width:38px;height:38px;border-radius:50%;overflow:hidden;flex:none;display:flex;align-items:center;justify-content:center;background:#3a3264;color:var(--oro2);box-shadow:0 0 0 2px var(--oro)}
+.avatar img,.avatar-xl img{width:100%;height:100%;object-fit:cover;display:block}
+.autor-mini{display:flex;gap:10px;align-items:center;border:0;background:rgba(255,255,255,.05);border-radius:12px;padding:8px 10px;margin-bottom:6px;cursor:pointer;text-align:left;font:inherit;color:#eee}
+.autor-mini:hover{background:rgba(255,255,255,.1)}
+.autor-mini b{display:block;font-size:13.5px;color:#fff}.autor-mini small{font-size:11.5px;color:#a9a2c8}
+.autor-mini:empty{display:none}
+.avatar-hero{width:34px;height:34px;border-radius:50%;object-fit:cover;box-shadow:0 0 0 2px var(--oro2);margin-right:6px}
+.hero .eyebrow{align-items:center}
+.perfil-hero{display:flex;gap:28px;align-items:center;background:linear-gradient(135deg,#1c1838,#2f2760 60%,#3a2f6e);color:#fff;border-radius:24px;padding:28px 32px;margin-bottom:20px}
+.perfil-hero h3{color:#fff;font-family:var(--titulo);font-size:26px;margin:2px 0 4px}
+.perfil-hero p{color:#cfc8e8;margin:0 0 12px}
+.perfil-hero .eyebrow{color:var(--oro2)}
+.avatar-xl{width:150px;height:150px;border-radius:50%;overflow:hidden;flex:none;display:flex;align-items:center;justify-content:center;background:#3a3264;color:var(--oro2);
+  box-shadow:0 0 0 4px var(--oro2),0 0 0 10px rgba(232,197,111,.18),0 18px 40px rgba(0,0,0,.35)}
+.avatar-xl .ico{width:60px;height:60px}
+@media (max-width:900px){.perfil-hero{flex-direction:column;text-align:center}.avatar-xl{width:120px;height:120px}}
