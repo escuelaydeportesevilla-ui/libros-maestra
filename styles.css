@@ -240,3 +240,30 @@ main > button.link{margin-bottom:14px}
   .ficha{flex-direction:column}.portada.grande{width:180px;min-height:250px}
   .estanteria{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px}
 }
+
+/* ---------- portadas con imagen ---------- */
+.portada.con-img{padding:0;background:#2a2452;min-height:0;aspect-ratio:148/210}
+.portada.con-img img{width:100%;height:100%;object-fit:cover;display:block}
+.portada.con-img::after{background:linear-gradient(90deg,rgba(0,0,0,.25),transparent 6%,transparent 94%,rgba(0,0,0,.08))}
+.portada.grande.con-img{width:220px;min-height:0}
+.lista-libros .portada.con-img{min-height:0;height:130px;width:92px}
+
+/* ---------- modo lectura ---------- */
+#lector{position:fixed;inset:0;z-index:70;background:#ece6da;display:none;flex-direction:column}
+#lector.abierto{display:flex;animation:entra .25s}
+#lector header{display:flex;align-items:center;gap:14px;padding:12px 20px;background:var(--noche);color:var(--oro-claro)}
+#lector header b{font-family:var(--titulo);flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#lector header .link{color:#d8d2ee;text-decoration:none}
+.lector-cuerpo{flex:1;overflow:auto;display:flex;justify-content:center}
+.lector-cuerpo iframe{width:100%;height:100%;border:0;background:#525659}
+.lectura{background:#fffdf8;max-width:720px;width:100%;margin:30px 16px;padding:56px clamp(22px,6vw,72px);box-shadow:0 10px 40px rgba(28,24,56,.15);border-radius:4px;font-family:var(--libro);font-size:18px;line-height:1.75;color:#2b2536;height:max-content}
+.lectura h1{font-family:var(--titulo);text-align:center;font-size:30px;margin-bottom:6px}
+.lectura .lema{text-align:center;margin-bottom:30px}
+.lectura section{margin-top:40px}
+.lectura section .eyebrow{justify-content:center;margin-bottom:12px}
+.lectura p{margin:0 0 1em;text-indent:1.2em}
+.lectura h3{font-family:var(--titulo);font-size:20px;margin:24px 0 10px}
+.lectura-portada{display:block;width:220px;margin:0 auto 28px;border-radius:4px;box-shadow:0 10px 24px rgba(0,0,0,.2)}
+.lectura.vacia{text-align:center;font-family:var(--ui);font-size:15px}
+.lectura.vacia .ico{width:40px;height:40px;color:var(--oro)}
+.lectura.vacia p{text-indent:0;color:var(--suave)}

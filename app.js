@@ -159,8 +159,10 @@ function progreso(l) {
 let LIBRO = null;
 let FILTRO_CAT = "", FILTRO_EST = "";
 
+const portadaImg = l => (DB.textos.find(t => t.clase === "portada" && t.libro === l.id) || {}).contenido || "";
 function portada(l, grande = false) {
-  const t = TIPOS_LIBRO[l.tipo] || TIPOS_LIBRO.cuento;
+  const t = TIPOS_LIBRO[l.tipo] || TIPOS_LIBRO.cuento, img = portadaImg(l);
+  if (img) return `<div class="portada con-img${grande ? " grande" : ""}"><img src="${esc(img)}" alt="Portada de ${esc(l.titulo)}" loading="lazy"></div>`;
   return `<div class="portada t-${esc(l.tipo || "cuento")}${grande ? " grande" : ""}">
     <span class="p-tipo">${esc(t.nombre)}</span>
     <span class="p-titulo">${esc(l.titulo || "Sin título")}</span>
@@ -185,7 +187,7 @@ VISTAS.inicio = () => {
   const a = DB.autores[0];
   const nombre = a ? String(a.nombre).split(" ").slice(0, 2).join(" ") : "";
   const enCurso = DB.libros.filter(l => !["Terminado", "A la venta"].includes(l.estado));
-  const recientes = [...DB.textos].sort((x, y) => (y.fecha || "").localeCompare(x.fecha || "")).slice(0, 4);
+  const recientes = DB.textos.filter(t => t.clase !== "portada").sort((x, y) => (y.fecha || "").localeCompare(x.fecha || "")).slice(0, 4);
   const frase = FRASES[new Date().getDate() % FRASES.length];
   return `<section class="hero">
     <div><p class="eyebrow">${saludo()}${nombre ? ", " + esc(nombre) : ""}</p>
@@ -272,6 +274,7 @@ function formLibro(l) {
     <div class="row">${campo("lema", "Subtítulo o lema", l.lema)}${campo("edicion", "Edición (familiar, comercial, versión…)", l.edicion)}</div>
     ${campo("sinopsis", "Sinopsis o idea", l.sinopsis, "area")}
     ${campo("normativa", "Normativa de referencia (manuales): una por línea, con enlace", l.normativa, "area")}
+    ${campo("pdf", "Enlace al PDF en Google Drive (para el modo lectura)", l.pdf)}
     <p class="nota" id="cierre"><b>Criterio editorial:</b> ${esc(t.cierre)}</p>
     <button class="b">Guardar cambios</button> <button type="button" class="b b2" id="cancel">Cancelar</button>
   </form>`;
@@ -306,7 +309,7 @@ function vistaLibro(l) {
         ${prots.length ? `<div><span>Protagonistas</span><b>${prots.map(n => esc(n.nombre)).join(", ")}</b></div>` : ""}
       </div>
       <div class="estado-sel"><span>Estado</span>${ESTADOS.map(e => `<button class="paso-est${(l.estado || "Idea") === e ? " on" : ""}" data-estado="${esc(e)}">${esc(e)}</button>`).join("")}</div>
-      <p class="acciones"><button class="b b2" id="editar">Editar datos</button> <button class="b del" id="borrarL">Borrar</button></p>
+      <p class="acciones"><button class="b grande" id="leer">${ico("catalogo")}Leer</button> <button class="b b2" id="cambiarPortada">${ico("imagenes")}${portadaImg(l) ? "Cambiar portada" : "Subir portada"}</button><input type="file" id="filePortada" accept="image/*" hidden> <button class="b b2" id="editar">Editar datos</button> <button class="b del" id="borrarL">Borrar</button></p>
     </div></section>
   ${l.sinopsis ? `<section class="panel"><h3>La idea</h3><p>${esc(l.sinopsis)}</p></section>` : ""}
   <section class="panel"><div class="sec-tit"><h3>Avance · ${p.pct}%</h3><span class="muted">${p.hechas} de ${p.total} piezas</span></div>${barra(p.pct)}
@@ -321,6 +324,11 @@ function vistaLibro(l) {
 function libroEventos() {
   const l = DB.libros.find(x => x.id === LIBRO);
   $("#volver").onclick = () => { LIBRO = null; render(); };
+  $("#leer").onclick = () => abrirLectura(l);
+  $("#cambiarPortada").onclick = () => $("#filePortada").click();
+  $("#filePortada").onchange = async e => { const f = e.target.files[0]; if (!f) return; toast("Preparando portada…");
+    try { const img = await reducirImagen(f); await guardar("textos", { id: "pt_" + l.id, libro: l.id, saga: l.saga || "", nino: "", tipo: "Portada", clase: "portada", titulo: "Portada", contenido: img, fecha: new Date().toISOString() }); render(); }
+    catch (err) { toast("No he podido leer esa imagen"); } };
   $("#editar").onclick = () => { editando.libros = l; LIBRO = null; render(); scrollTo(0, 0); };
   $("#borrarL").onclick = async () => { if (!confirm("¿Borrar este libro?")) return; DB.libros = DB.libros.filter(x => x.id !== l.id); guardarLocal(); LIBRO = null; render(); if (API) try { await api({ action: "delete", tabla: "libros", id: l.id }); } catch (e) { estado("Error al borrar", "err"); } };
   $("#main").querySelectorAll("[data-estado]").forEach(b => b.onclick = async () => { await guardar("libros", { ...l, estado: b.dataset.estado }); render(); });
@@ -632,7 +640,7 @@ VISTAS.imagenes_on = () => {
 // ---------- Biblioteca ----------
 let FILTRO = "";
 VISTAS.biblioteca = () => {
-  const lista = DB.textos.filter(t => !FILTRO || JSON.stringify(t).toLowerCase().includes(FILTRO.toLowerCase())).sort((a, b) => (b.fecha || "").localeCompare(a.fecha || ""));
+  const lista = DB.textos.filter(t => t.clase !== "portada" && (!FILTRO || JSON.stringify(t).toLowerCase().includes(FILTRO.toLowerCase()))).sort((a, b) => (b.fecha || "").localeCompare(a.fecha || ""));
   return `<div class="cabecera"><div><p class="eyebrow">Archivo</p><h2>Biblioteca</h2></div></div>
   <div class="panel"><input id="q" placeholder="Buscar por niño, tipo o palabra…" value="${esc(FILTRO)}"></div>
   ${lista.length ? "" : '<p class="muted">Aún no hay textos guardados. Créalos desde los generadores.</p>'}
@@ -687,3 +695,45 @@ if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.ser
   if (r === "clave") return mostrarLogin("La contraseña ha cambiado. Escríbela de nuevo.");
   entrar();
 })();
+
+
+// ---------- portada: reducir la imagen para guardarla en la Sheet (máx. ~45.000 caracteres por celda) ----------
+function reducirImagen(file) {
+  return new Promise((ok, mal) => {
+    const url = URL.createObjectURL(file), im = new Image();
+    im.onload = () => {
+      let w = 300, q = .82, out = "";
+      for (let i = 0; i < 12; i++) {
+        const c = document.createElement("canvas"); c.width = w; c.height = Math.round(im.height * w / im.width);
+        c.getContext("2d").drawImage(im, 0, 0, c.width, c.height);
+        out = c.toDataURL("image/jpeg", q);
+        if (out.length < 45000) break;
+        if (q > .55) q -= .08; else w = Math.round(w * .85);
+      }
+      URL.revokeObjectURL(url); ok(out);
+    };
+    im.onerror = mal; im.src = url;
+  });
+}
+
+// ---------- modo lectura ----------
+function driveId(u) { const m = String(u || "").match(/\/d\/([\w-]{20,})|[?&]id=([\w-]{20,})/); return m ? (m[1] || m[2]) : ""; }
+const parrafos = t => esc(t).split(/\n{2,}/).map(p => {
+  if (/^#{1,3}\s/.test(p)) return `<h3>${p.replace(/^#{1,3}\s/, "")}</h3>`;
+  return `<p>${p.replace(/\n/g, "<br>").replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/\*(.+?)\*/g, "<i>$1</i>")}</p>`;
+}).join("");
+function abrirLectura(l) {
+  const id = driveId(l.pdf), m = $("#lector");
+  let cuerpo;
+  if (id) cuerpo = `<iframe src="https://drive.google.com/file/d/${id}/preview" allow="autoplay" title="${esc(l.titulo)}"></iframe>`;
+  else {
+    const orden = piezasDeLibro(l);
+    const txt = DB.textos.filter(t => t.libro === l.id && t.clase === "texto").sort((a, b) => orden.indexOf(a.tipo) - orden.indexOf(b.tipo));
+    cuerpo = txt.length ? `<article class="lectura">${portadaImg(l) ? `<img class="lectura-portada" src="${esc(portadaImg(l))}" alt="">` : ""}<h1>${esc(l.titulo)}</h1>${l.lema ? `<p class="lema">${esc(l.lema)}</p>` : ""}
+      ${txt.map(t => `<section><p class="eyebrow">${esc(t.tipo)}</p>${parrafos(t.contenido)}</section>`).join("")}</article>`
+      : `<div class="lectura vacia">${ico("catalogo")}<h2>Aún no hay nada que leer</h2><p>Este libro todavía no tiene PDF ni textos guardados. Usa «Escribir con Claude» en sus piezas y guarda los resultados: aparecerán aquí en orden. Cuando tengas el PDF final, pega su enlace de Drive en «Editar datos».</p></div>`;
+  }
+  m.innerHTML = `<header><button class="link" id="cerrarLector">${ico("volver")}Volver</button><b>${esc(l.titulo)}</b>${l.edicion ? `<span class="tag">${esc(l.edicion)}</span>` : ""}${id ? `<a class="link" href="https://drive.google.com/file/d/${id}/view" target="_blank" rel="noopener">Abrir en Drive</a>` : "<span></span>"}</header><div class="lector-cuerpo">${cuerpo}</div>`;
+  m.classList.add("abierto"); document.body.style.overflow = "hidden";
+  $("#cerrarLector").onclick = () => { m.classList.remove("abierto"); m.innerHTML = ""; document.body.style.overflow = ""; };
+}
