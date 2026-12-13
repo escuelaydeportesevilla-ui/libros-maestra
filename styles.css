@@ -267,3 +267,6 @@ main > button.link{margin-bottom:14px}
 .lectura.vacia{text-align:center;font-family:var(--ui);font-size:15px}
 .lectura.vacia .ico{width:40px;height:40px;color:var(--oro)}
 .lectura.vacia p{text-indent:0;color:var(--suave)}
+
+.aviso-titulo{margin:10px 0 0;font-size:13.5px;color:var(--suave);display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.aviso-titulo .link{color:#8a6414;font-weight:600}

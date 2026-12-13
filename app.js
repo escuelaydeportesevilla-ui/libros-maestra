@@ -231,14 +231,17 @@ function abrirIdea(tipoIni) {
   m.onclick = e => { if (e.target === m) cerrar(); };
   m.querySelectorAll("[data-t]").forEach(b => b.onclick = () => {
     tipo = b.dataset.t; m.querySelectorAll("[data-t]").forEach(x => x.classList.toggle("on", x === b));
-    m.querySelector("[name=destinatario]").value = TIPOS_LIBRO[tipo].destinatario;
+    m.querySelector("[name=destinatario]").value = TIPOS_LIBRO[tipo].destinatario; sugerir();
   });
+  const sugerir = () => { const v = m.querySelector("textarea").value; m.querySelector("[name=titulo]").placeholder = v.trim() ? "Si lo dejas vacío: " + tituloDesdeIdea(v, tipo) : "Si lo dejas vacío, lo saco de la idea"; };
+  m.querySelector("textarea").addEventListener("input", sugerir); sugerir();
   setTimeout(() => m.querySelector("textarea").focus(), 50);
   $("#fIdea").onsubmit = async e => {
     e.preventDefault();
     const f = leer(e.target), t = TIPOS_LIBRO[tipo];
-    const titulo = f.titulo.trim() || f.sinopsis.trim().split(/\s+/).slice(0, 6).join(" ").replace(/[.,;:]$/, "") + "…";
-    const l = { id: uid("l"), titulo, tipo, estado: "Idea", destinatario: f.destinatario, formato: t.formato, estilo: t.estilo, capitulos: t.capitulos, autor: (DB.autores[0] || {}).id || "", sinopsis: f.sinopsis, lema: "", normativa: "", edicion: "", saga: "", piezas_estado: "" };
+    const auto = !f.titulo.trim();
+    const titulo = auto ? tituloDesdeIdea(f.sinopsis, tipo) : f.titulo.trim();
+    const l = { id: uid("l"), titulo, titulo_auto: auto ? "1" : "", tipo, estado: "Idea", destinatario: f.destinatario, formato: t.formato, estilo: t.estilo, capitulos: t.capitulos, autor: (DB.autores[0] || {}).id || "", sinopsis: f.sinopsis, lema: "", normativa: "", edicion: "", saga: "", piezas_estado: "" };
     cerrar(); await guardar("libros", l); abrirLibro(l.id);
   };
 }
@@ -286,7 +289,7 @@ function formLibroEventos() {
   $("[name=tipo]").onchange = e => { const t = TIPOS_LIBRO[e.target.value]; const f = $("#f");
     f.destinatario.value = t.destinatario; f.formato.value = t.formato; f.estilo.value = t.estilo; f.capitulos.value = t.capitulos;
     $("#cierre").innerHTML = "<b>Criterio editorial:</b> " + esc(t.cierre); };
-  $("#f").onsubmit = async e => { e.preventDefault(); const f = leer(e.target); await guardar("libros", { ...l, ...f, capitulos: Number(f.capitulos) || "" }); volver(); };
+  $("#f").onsubmit = async e => { e.preventDefault(); const f = leer(e.target); await guardar("libros", { ...l, ...f, capitulos: Number(f.capitulos) || "", titulo_auto: f.titulo === l.titulo ? (l.titulo_auto || "") : "" }); volver(); };
 }
 
 // ---------- Ficha del libro ----------
@@ -300,6 +303,7 @@ function vistaLibro(l) {
   <section class="ficha">${portada(l, true)}
     <div class="ficha-datos"><p class="eyebrow">${esc(t.nombre)}${l.edicion ? " · " + esc(l.edicion) : ""}</p>
       <h2>${esc(l.titulo)}</h2>${l.lema ? `<p class="lema">${esc(l.lema)}</p>` : ""}
+      ${l.titulo_auto ? `<p class="aviso-titulo">Título provisional sacado de tu idea. <button class="link" id="proponerTit">${ico("chispa")}Proponer títulos con Claude</button></p>` : ""}
       <div class="datos">
         <div><span>Destinatario</span><b>${esc(l.destinatario)}</b></div>
         <div><span>Formato</span><b>${esc(FORMATOS[l.formato] || l.formato)}</b></div>
@@ -325,6 +329,7 @@ function libroEventos() {
   const l = DB.libros.find(x => x.id === LIBRO);
   $("#volver").onclick = () => { LIBRO = null; render(); };
   $("#leer").onclick = () => abrirLectura(l);
+  const pt = $("#proponerTit"); if (pt) pt.onclick = () => mostrarPromptPieza(l, "Portada");
   $("#cambiarPortada").onclick = () => $("#filePortada").click();
   $("#filePortada").onchange = async e => { const f = e.target.files[0]; if (!f) return; toast("Preparando portada…");
     try { const img = await reducirImagen(f); await guardar("textos", { id: "pt_" + l.id, libro: l.id, saga: l.saga || "", nino: "", tipo: "Portada", clase: "portada", titulo: "Portada", contenido: img, fecha: new Date().toISOString() }); render(); }
@@ -736,4 +741,37 @@ function abrirLectura(l) {
   m.innerHTML = `<header><button class="link" id="cerrarLector">${ico("volver")}Volver</button><b>${esc(l.titulo)}</b>${l.edicion ? `<span class="tag">${esc(l.edicion)}</span>` : ""}${id ? `<a class="link" href="https://drive.google.com/file/d/${id}/view" target="_blank" rel="noopener">Abrir en Drive</a>` : "<span></span>"}</header><div class="lector-cuerpo">${cuerpo}</div>`;
   m.classList.add("abierto"); document.body.style.overflow = "hidden";
   $("#cerrarLector").onclick = () => { m.classList.remove("abierto"); m.innerHTML = ""; document.body.style.overflow = ""; };
+}
+
+// ---------- título automático a partir de la idea ----------
+const MAY = "A-ZÁÉÍÓÚÑÜ", MIN = "a-záéíóúñü";
+function tituloDesdeIdea(idea, tipo) {
+  const txt = String(idea || "").replace(/\s+/g, " ").trim();
+  if (!txt) return "Nueva idea";
+  const frase = txt.split(/(?<=[.!?])\s/)[0];
+  const cap = s => s ? s[0].toUpperCase() + s.slice(1) : s;
+  // 1) Nombres propios de varias palabras («Monitor de Tiempo Libre»), sin contar la primera palabra de la frase
+  const re = new RegExp(`[${MAY}][${MIN}]+(?:\\s+(?:de|del|la|las|los|y|el|en)?\\s*[${MAY}][${MIN}]+)+`, "g");
+  const instituciones = /^(Junta|Gobierno|Ministerio|Consejería|Ayuntamiento|Diputación|Comunidad|Universidad)\b/;
+  const propios = [...frase.matchAll(re)].filter(m => m.index > 0).map(m => m[0]
+    .replace(/^(?:Junta|Gobierno|Ministerio|Consejería|Ayuntamiento|Diputación|Comunidad|Universidad)(?:\s+(?:de|del)\s+[A-ZÁÉÍÓÚÑ]\S+)?\s+(?:de|del)\s+(?=[A-ZÁÉÍÓÚÑ])/, ""))
+    .filter(p => !instituciones.test(p) && p.includes(" "));
+  let tema = propios.pop() || "";
+  // 2) Si no, lo que va detrás de «sobre», «acerca de» o «de cómo»
+  if (!tema) { const m = frase.match(/\b(?:sobre|acerca de|de cómo|para aprender a)\s+(.+)/i); if (m) tema = m[1]; }
+  // 3) Si no, la frase sin los arranques típicos («quiero hacer un libro de…»)
+  if (!tema) tema = frase.replace(/^(?:(?:vamos a|quiero|queremos|me gustaría|nos gustaría|voy a|hay que)\s+)?(?:(?:hacer|crear|escribir|elaborar|preparar|diseñar)\s+)?(?:(?:un|una|unos|unas|el|la|los|las|nuestro|nuestros|mi|mis)\s+)?(?:(?:propio|propios)\s+)?(?:(?:libro|libros|cuento|cuentos|manual|manuales|guía|guías|novela)\s+)?(?:(?:de|del|sobre|para)\s+)?/i, "");
+  const vacias = /^(que|a|al|con|su|sus|de|del|el|la|los|las|un|una|y|e|o|en|para|por|se)$/i;
+  let pal = tema.replace(/[.,;:!?].*$/, "").trim().split(" ").slice(0, 9);
+  while (pal.length > 1 && vacias.test(pal[pal.length - 1])) pal.pop();
+  tema = pal.join(" ");
+  const esPropio = /^[A-ZÁÉÍÓÚÑ]/.test(tema) && propios.length >= 0 && tema.split(" ").filter(w => /^[A-ZÁÉÍÓÚÑ]/.test(w)).length > 1;
+  let t = esPropio ? tema : tema.toLowerCase();
+  if (!esPropio && (tipo === "formacion" || tipo === "universitario")) t = t.replace(/^(el|la|los|las|un|una)\s+/, "");
+  let titulo;
+  if (tipo === "formacion") titulo = esPropio ? `Manual del curso de ${t}` : `Manual de ${t}`;
+  else if (tipo === "universitario") titulo = `Manual de ${t}`;
+  else if (tipo === "familias") titulo = `${cap(t)}: guía para familias`;
+  else titulo = cap(t);
+  return titulo.length > 70 ? titulo.slice(0, 70).replace(/\s\S*$/, "") + "…" : titulo;
 }
