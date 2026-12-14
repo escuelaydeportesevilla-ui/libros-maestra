@@ -465,3 +465,8 @@ textarea.guia-campo{min-height:110px}
 .ip-botones{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0 0}
 .ip-ajustes{margin-top:12px}.ip-ajustes summary{cursor:pointer;color:var(--suave)}
 @media (max-width:700px){.ip-paso{padding:14px;gap:10px}.ip-num{flex-basis:30px;height:30px}}
+.portada.con-img .p-rotulo{position:absolute;left:0;right:0;top:0;padding:10% 9% 18%;background:linear-gradient(180deg,rgba(20,17,43,.78),rgba(20,17,43,.45) 60%,transparent);display:flex;flex-direction:column;gap:4px;text-align:center;z-index:1}
+.portada.con-img .p-rotulo .p-titulo{margin:0;font-family:var(--titulo);color:#fff;font-size:15px;line-height:1.15;text-shadow:0 1px 6px rgba(0,0,0,.5)}
+.portada.con-img .p-rotulo .p-lema{color:var(--oro-claro);font-size:10px;line-height:1.3}
+.portada.grande.con-img .p-rotulo .p-titulo{font-size:22px}.portada.grande.con-img .p-rotulo .p-lema{font-size:12px}
+.lista-libros .portada.con-img .p-rotulo .p-titulo{font-size:10px}.lista-libros .portada.con-img .p-rotulo .p-lema{display:none}

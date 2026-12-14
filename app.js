@@ -557,7 +557,9 @@ async function quitarImagenPieza(l, pieza) {
 const portadaImg = l => (DB.textos.find(t => t.clase === "portada" && t.libro === l.id) || {}).contenido || "";
 function portada(l, grande = false) {
   const t = TIPOS_LIBRO[l.tipo] || TIPOS_LIBRO.cuento, img = portadaImg(l);
-  if (img) return `<div class="portada con-img${grande ? " grande" : ""}"><img src="${esc(img)}" alt="Portada de ${esc(l.titulo)}" loading="lazy"></div>`;
+  // Mientras no esté maquetada (sin PDF ni terminada), la imagen es solo la ilustración: la app le pone el título encima.
+  const rotular = !driveId(l.pdf) && !MANUALES.includes(l.estado);
+  if (img) return `<div class="portada con-img${grande ? " grande" : ""}"><img src="${esc(img)}" alt="Portada de ${esc(l.titulo)}" loading="lazy">${rotular ? `<div class="p-rotulo"><span class="p-titulo">${esc(String(l.titulo || "").length > 50 && String(l.titulo).includes(". ") ? String(l.titulo).split(". ")[0] : l.titulo || "")}</span>${l.lema ? `<span class="p-lema">${esc(l.lema)}</span>` : ""}</div>` : ""}</div>`;
   return `<div class="portada t-${esc(l.tipo || "cuento")}${grande ? " grande" : ""}">
     <span class="p-tipo">${esc(t.nombre)}</span>
     <span class="p-titulo">${esc(l.titulo || "Sin título")}</span>
@@ -1406,7 +1408,7 @@ async function instalar() { if (!INSTALAR) return; INSTALAR.prompt(); await INST
 if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 
 // ---------- actualizaciones: nueva versión de la app y datos frescos de la Sheet ----------
-const APP_V = "29"; // súbelo junto con version.json en cada publicación
+const APP_V = "30"; // súbelo junto con version.json en cada publicación
 async function comprobarVersion() {
   try {
     const j = await (await fetch("version.json?t=" + Date.now(), { cache: "no-store" })).json();
