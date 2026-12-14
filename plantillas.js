@@ -122,7 +122,9 @@ window.piezasDeLibro = function (libro) {
   // Piezas añadidas por el autor a este libro (se guardan en piezas_estado._extra), antes del perfil del autor
   let extra = [];
   try { extra = (typeof libro.piezas_estado === "string" ? JSON.parse(libro.piezas_estado || "{}") : (libro.piezas_estado || {}))._extra || []; } catch {}
+  let ocultas = [];
+  try { ocultas = (typeof libro.piezas_estado === "string" ? JSON.parse(libro.piezas_estado || "{}") : (libro.piezas_estado || {}))._ocultas || []; } catch {}
   const k = out.findIndex(x => /^Perfil profesional/.test(x));
   out.splice(k < 0 ? out.length : k, 0, ...extra.filter(x => !out.includes(x)));
-  return out;
+  return out.filter(x => !ocultas.includes(x));
 };

@@ -474,6 +474,7 @@ function formLibro(l) {
     <div class="row">${campo("capitulos", "Capítulos o módulos", l.capitulos || t.capitulos, "number")}${selector("saga", "Saga (cuentos)", [["", "—"], ...sagaOpts()], l.saga)}${selector("autor", "Autor", [["", "—"], ...DB.autores.map(a => [a.id, a.nombre])], l.autor || (DB.autores[0] || {}).id)}</div>
     <div class="row">${campo("lema", "Subtítulo o lema", l.lema)}${campo("edicion", "Edición (familiar, comercial, versión…)", l.edicion)}</div>
     ${campo("sinopsis", "Sinopsis o idea", l.sinopsis, "area")}
+    ${campo("criterio", "Criterio propio de este libro (opcional): estructura de cada capítulo, secciones fijas, personajes, lo que lo hace distinto. Se añade a todos los encargos", l.criterio, "area")}
     ${campo("normativa", "Normativa de referencia (manuales): una por línea, con enlace", l.normativa, "area")}
     ${campo("pdf", "Enlace al PDF en Google Drive (para el modo lectura)", l.pdf)}
     <p class="nota" id="cierre"><b>Criterio editorial:</b> ${esc(t.cierre)}</p>
@@ -522,7 +523,8 @@ function vistaLibro(l) {
     <div class="piezas">${p.piezas.map(x => { const s = p.de(x), tx = textoPieza(l, x); return `<button class="pieza ${s.replace(" ", "-")}" data-pz="${esc(x)}"><i></i>${esc(x)}<small>${s}${tx ? " · " + palabras(tx.contenido) + " palabras" : ""}${imagenPieza(l, x) ? " · con imagen" : ""}</small></button>`; }).join("")}</div>
     <form class="anadir-pieza" id="anadirPieza"><input name="pieza" placeholder="¿Falta alguna pieza? Por ejemplo: Anexo de juegos, Epílogo…"><button class="b b2 peq">+ Añadir pieza</button></form>
   </section>
-  <section class="panel nota-ed"><b>Criterio editorial</b><p>${esc(t.cierre)}</p>
+  <section class="panel nota-ed"><b>Criterio editorial del tipo</b><p>${esc(t.cierre)}</p>
+    ${l.criterio ? `<b>Criterio propio de este libro</b><p style="white-space:pre-line">${esc(l.criterio)}</p>` : `<p class="muted">¿Este libro tiene su propia estructura (secciones fijas, personajes…)? Añádela en «Editar datos» → «Criterio propio» y entrará en todos los encargos.</p>`}
     ${l.normativa ? `<b>Normativa de referencia</b><ul>${String(l.normativa).split("\n").filter(Boolean).map(n => `<li>${esc(n).replace(/(https?:\/\/\S+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>')}</li>`).join("")}</ul>` : ""}</section>
 `;
 }
@@ -548,7 +550,9 @@ function libroEventos() {
   $("#main").querySelectorAll("[data-pz]").forEach(el => el.onclick = () => abrirPieza(l, el.dataset.pz));
   $("#anadirPieza").onsubmit = async e => { e.preventDefault(); const n = e.target.pieza.value.trim().replace(/\s+/g, " "); if (!n) return;
     if (piezasDeLibro(l).includes(n)) return toast("Esa pieza ya existe");
-    const st = leerPiezas(l); await guardar("libros", { ...l, piezas_estado: JSON.stringify({ ...st, _extra: [...(st._extra || []), n] }) }); render(); };
+    const st = leerPiezas(l), oc = st._ocultas || [];
+    const nuevo = oc.includes(n) ? { ...st, _ocultas: oc.filter(x => x !== n) } : { ...st, _extra: [...(st._extra || []), n] };
+    await guardar("libros", { ...l, piezas_estado: JSON.stringify(nuevo) }); render(); };
 }
 
 // Prompt para escribir una pieza concreta del libro con Claude
@@ -592,7 +596,7 @@ Tono de escritura: ${TONOS[l.tono || t.tono] || TONOS.cercano}
 Extensión prevista: ${l.capitulos || t.capitulos} capítulos o módulos
 Idea o sinopsis: ${l.sinopsis || "(sin sinopsis aún)"}
 ${s ? `Saga: ${s.titulo}. Mensaje: ${s.mensaje}. Trama común: ${s.trama}\n` : ""}${l.normativa ? `Normativa de referencia indicada por el autor:\n${l.normativa}\n` : ""}${a.nombre ? `Autor: ${a.nombre}${a.titulacion ? ", " + a.titulacion : ""}${a.experiencia ? ". Experiencia: " + a.experiencia : ""}\n` : ""}
-CRITERIO EDITORIAL DE ESTE TIPO DE LIBRO: ${t.cierre}`;
+CRITERIO EDITORIAL DE ESTE TIPO DE LIBRO: ${t.cierre}${l.criterio ? `\n\nCRITERIO PROPIO DE ESTE LIBRO (manda sobre el anterior si chocan):\n${l.criterio}` : ""}`;
 }
 function promptPieza(l, pieza) {
   const t = TIPOS_LIBRO[l.tipo] || TIPOS_LIBRO.cuento, a = DB.autores.find(x => x.id === l.autor) || {};
@@ -873,7 +877,7 @@ VISTAS.imagenes = () => {
       ${selector("estilo", "Estilo", Object.keys(ESTILOS_IMG).map(k => [k, k]), IMG.estilo || estiloPorDefecto(l))}</div>
     <div class="row">${selector("ia", "Para qué IA", Object.entries(IAS).map(([k, [n]]) => [k, n]), IMG.ia || "chatgpt")}
       ${selector("formato", "Formato", [["3:2", "Apaisado 3:2"], ["16:9", "Panorámico 16:9"], ["1:1", "Cuadrado"], ["2:3", "Vertical 2:3 (portada)"]], IMG.formato || "3:2")}</div>
-    ${campo("fijos", "Personajes o elementos que se repiten (uno por línea: «Nombre: cómo es»)", IMG.fijos ?? fijosSaga, "area")}
+    ${campo("fijos", "Personajes o elementos que se repiten (uno por línea: «Nombre: cómo es»)", IMG.fijos ?? (l.fijos_img || fijosSaga), "area")}
     ${campo("ambiente", "Ambiente general del libro (opcional)", IMG.ambiente ?? ambientePorDefecto(l))}
     ${campo("escenas", "Escenas (una por línea). Para otro estilo en una sola imagen: «Capítulo 3 [esquema]: …»", IMG.escenas ?? escenasDeLibro(l), "area")}
     <p><button class="b">Crear prompts</button> <button type="button" class="b b2" id="pedirEscenas">${ico("chispa")}Pedir escenas a Claude</button></p>
@@ -894,7 +898,7 @@ VISTAS.imagenes_on = () => {
   f.onsubmit = e => {
     e.preventDefault(); guardaForm();
     const lb = libroSel(IMG.libro);
-    if (lb && (lb.estilo_img !== IMG.estilo || (lb.ambiente_img || "") !== (IMG.ambiente || ""))) guardar("libros", { ...lb, estilo_img: IMG.estilo, ambiente_img: IMG.ambiente || "" }, true);
+    if (lb && (lb.estilo_img !== IMG.estilo || (lb.ambiente_img || "") !== (IMG.ambiente || "") || (lb.fijos_img || "") !== (IMG.fijos || ""))) guardar("libros", { ...lb, estilo_img: IMG.estilo, ambiente_img: IMG.ambiente || "", fijos_img: IMG.fijos || "" }, true);
     const fijos = String(IMG.fijos || "").split("\n").map(x => x.split(":")).filter(x => x.length > 1 && x[1].trim()).map(([n, ...d]) => ({ nombre: n.trim(), aspecto: d.join(":").trim() }));
     const lineas = String(IMG.escenas || "").split("\n").map(x => x.trim()).filter(x => /:\s*\S/.test(x));
     IMG.salida = lineas.map(x => {
@@ -970,7 +974,7 @@ async function instalar() { if (!INSTALAR) return; INSTALAR.prompt(); await INST
 if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 
 // ---------- actualizaciones: nueva versión de la app y datos frescos de la Sheet ----------
-const APP_V = "22"; // súbelo junto con version.json en cada publicación
+const APP_V = "23"; // súbelo junto con version.json en cada publicación
 async function comprobarVersion() {
   try {
     const j = await (await fetch("version.json?t=" + Date.now(), { cache: "no-store" })).json();
@@ -1178,7 +1182,7 @@ function abrirPieza(l0, pieza) {
       </div>
       <div class="pe-pie">
         <span>${ant ? `<button class="link" data-ir-pz="${esc(ant)}">${ico("volver")}${esc(ant)}</button>` : ""}</span>
-        <span class="pe-acciones"><button class="b b2" id="peGuardar">Guardar</button><button class="b grande" id="peHecha">Guardar y marcar como hecha</button></span>
+        <span class="pe-acciones">${tx ? "" : `<button class="link" id="peQuitar" title="Quitar esta pieza de este libro">Quitar pieza</button>`}<button class="b b2" id="peGuardar">Guardar</button><button class="b grande" id="peHecha">Guardar y marcar como hecha</button></span>
         <span>${sig ? `<button class="link" data-ir-pz="${esc(sig)}">${esc(sig)} →</button>` : ""}</span>
       </div></div>`;
     const prompt = () => promptPieza(l, pieza) + ($("#peNotas").value.trim() ? "\n\nINDICACIONES DEL AUTOR PARA ESTA PIEZA: " + $("#peNotas").value.trim() : "");
@@ -1207,6 +1211,10 @@ function abrirPieza(l0, pieza) {
       }
       return v;
     };
+    const pq = $("#peQuitar"); if (pq) pq.onclick = async () => { if (!confirm(`¿Quitar «${pieza}» de este libro? Podrás volver a añadirla con «+ Añadir pieza».`)) return;
+      const la = actual(), st = leerPiezas(la); const extra = (st._extra || []).filter(x => x !== pieza);
+      const ocultas = extra.length !== (st._extra || []).length ? (st._ocultas || []) : [...(st._ocultas || []), pieza];
+      await guardar("libros", { ...la, piezas_estado: JSON.stringify({ ...st, _extra: extra, _ocultas: ocultas }) }); cerrar(); };
     $("#peGuardar").onclick = async () => { const v = await guardarTexto(); if (v && p.de(pieza) === "pendiente") await ponEstado("en curso"); toast("Guardado"); pintar(); };
     $("#peHecha").onclick = async () => { await guardarTexto(); await ponEstado("hecho"); toast("¡Pieza terminada!"); cerrar(); };
     m.querySelectorAll("[data-ir-pz]").forEach(b => b.onclick = async () => { await guardarTexto(); m.dataset.notas = ""; pieza = b.dataset.irPz; pintar(); m.querySelector(".modal-caja").scrollTop = 0; });
