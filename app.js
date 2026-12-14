@@ -13,6 +13,7 @@ let CLAVE = localStorage.getItem(LS + "-clave") || "";
 
 // ---------- iconos (trazos de 24×24) ----------
 const ICON = {
+  guia: '<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>',
   inicio: '<path d="M3 10.5 12 3l9 7.5V21h-6v-6H9v6H3z"/>',
   catalogo: '<path d="M4 19.5V5a2 2 0 0 1 2-2h14v16H6a2 2 0 0 0-2 2zm0 0A2 2 0 0 0 6 22h14v-3"/>',
   idea: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.8.8 1 1.5 1 2.5h6c0-1 .2-1.7 1-2.5A6 6 0 0 0 12 3z"/>',
@@ -98,7 +99,7 @@ let editando = {};
 
 // ---------- navegación ----------
 const MENU = [
-  ["Escritorio", [["inicio", "Inicio"], ["catalogo", "Mis libros"]]],
+  ["Escritorio", [["inicio", "Inicio"], ["catalogo", "Mis libros"], ["guia", "Cómo se trabaja"]]],
   ["Crear", [["texto", "Generador de texto"], ["imagenes", "Prompts de imágenes"]]],
   ["Universo", [["sagas", "Sagas"], ["personajes", "Personajes"], ["ninos", "Protagonistas"]]],
   ["Archivo", [["biblioteca", "Biblioteca"], ["autor", "Perfil del autor"], ["ajustes", "Ajustes"]]]
@@ -303,6 +304,66 @@ const enlazarTarjetas = () => $("#main").querySelectorAll("[data-abrir]").forEac
 // ---------- Inicio ----------
 function saludo() { const h = new Date().getHours(); return h < 14 ? "Buenos días" : h < 21 ? "Buenas tardes" : "Buenas noches"; }
 const FRASES = ["Cada gran libro empezó siendo una idea pequeña.", "Escribe para el niño que fuiste y para el adulto que acompaña.", "Un buen manual no solo enseña: se usa.", "Lo que está unido no puede romperse.", "Hoy es buen día para terminar un capítulo."];
+// ---------- Guía: qué se hace en la app y qué en Claude o ChatGPT ----------
+const DONDE = { app: ["En la app", "d-app"], claude: ["En Claude", "d-claude"], gpt: ["En ChatGPT", "d-gpt"], drive: ["En Drive", "d-drive"] };
+const donde = k => `<span class="donde ${DONDE[k][1]}">${DONDE[k][0]}</span>`;
+const ETAPAS = [
+  { estado: "Idea", titulo: "Nace la idea", pasos: [
+    ["app", "Pulsa «Tengo una idea», escríbela y elige el tipo de libro. La app crea la ficha con todas sus piezas."],
+    ["claude", "Abre un hilo nuevo para este libro en el proyecto de Claude. Todo lo que escribas de este libro irá a ese hilo."]] },
+  { estado: "Escribiendo", titulo: "Escribir las piezas", pasos: [
+    ["app", "Abre una pieza y pulsa «Copiar encargo». Lleva ya los datos del libro y su criterio editorial."],
+    ["claude", "Pégalo en el hilo del libro. Pide los cambios que quieras hasta que te guste."],
+    ["app", "Pega la respuesta en «Texto de la pieza» y pulsa «Guardar y marcar como hecha». Para casos, actividades o autoevaluaciones sueltas usa el «Generador de texto»."]] },
+  { estado: "Ilustrando", titulo: "Ilustrar", pasos: [
+    ["app", "En «Prompts de imágenes» elige el libro y pulsa «Copiar mensaje para ChatGPT»."],
+    ["gpt", "Pégalo en ChatGPT y escribe «sigue» para cada imagen. Descárgalas con el nombre que te da (portada.png, modulo_3.png…)."],
+    ["app", "En la ficha del libro pulsa «Subir imágenes o zip»: la app las coloca sola. Guarda los originales para la maquetación."]] },
+  { estado: "Maquetando", titulo: "Maquetar el PDF", pasos: [
+    ["app", "En la ficha pulsa «Copiar encargo de maquetación»."],
+    ["claude", "Pégalo en el hilo del libro y adjunta el zip con las imágenes originales. Claude te devuelve el PDF de lectura (lo sube a Drive) y el de imprenta."],
+    ["app", "Pega el enlace del PDF de lectura en «Editar datos» → «Enlace al PDF». El libro pasa solo a «Revisión»."]] },
+  { estado: "Revisión", titulo: "Revisar", pasos: [
+    ["app", "Pulsa «Leer» y repasa el PDF entero."],
+    ["claude", "Las correcciones se piden en el hilo del libro. Claude rehace el PDF y te da el enlace nuevo, que pegas en «Editar datos»."],
+    ["app", "Cuando esté bien, pulsa «Marcar como terminado»."]] },
+  { estado: "Terminado", titulo: "Publicar", pasos: [
+    ["claude", "En el hilo del libro, pide lo necesario para publicar: ficha de Amazon KDP (descripción, palabras clave, categorías) o archivos de imprenta."],
+    ["app", "Cuando esté publicado, pulsa «Poner a la venta»."]] }
+];
+const pasosHTML = pasos => `<ol class="pasos-guia">${pasos.map(([d, t]) => `<li>${donde(d)}<span>${esc(t)}</span></li>`).join("")}</ol>`;
+VISTAS.guia = () => `<div class="cabecera"><div><p class="eyebrow">Escritorio</p><h2>Cómo se trabaja</h2></div></div>
+  <p class="muted">La app es tu mesa de trabajo: organiza, guarda y te enseña el libro. Claude escribe, corrige y maqueta. ChatGPT hace las imágenes.</p>
+  <section class="tres-donde">
+    <div class="d-app">${ico("catalogo")}<b>En la app</b><p>Crear libros, copiar encargos, guardar textos e imágenes, ver el avance y leer el libro.</p></div>
+    <div class="d-claude">${ico("texto")}<b>En Claude</b><p>Un hilo por libro: escribir y corregir las piezas, maquetar el PDF y preparar la publicación. Otro hilo, «Mejorar la app», para cambios en la app.</p></div>
+    <div class="d-gpt">${ico("imagenes")}<b>En ChatGPT</b><p>Generar las ilustraciones con el mensaje que te prepara la app.</p></div>
+  </section>
+  <h3 class="guia-tit">El camino de un libro</h3>
+  <div class="etapas">${ETAPAS.map((e, i) => `<section class="etapa"><div class="etapa-num">${i + 1}</div><div><p class="eyebrow">${esc(e.estado)}</p><h4>${esc(e.titulo)}</h4>${pasosHTML(e.pasos)}</div></section>`).join("")}</div>
+  <section class="panel reglas"><h3>Reglas de oro</h3><ul>
+    <li><b>Los textos se guardan siempre desde la app</b>, pegándolos en su pieza. No los escribas a mano en la Sheet.</li>
+    <li><b>Un hilo de Claude por libro.</b> Así Claude recuerda todo lo que habéis decidido de ese libro.</li>
+    <li><b>El estado avanza solo.</b> Solo «Terminado» y «A la venta» los marcas tú.</li>
+    <li><b>Si la app te avisa de una versión nueva</b>, pulsa «Actualizar ahora» antes de seguir.</li>
+    <li><b>Para algo que la app no hace</b> (una pantalla nueva, un error), pídelo en el hilo «Mejorar la app».</li></ul></section>`;
+VISTAS.guia_on = () => {};
+function queHacerAhora(l, si) {
+  const e = ETAPAS.find(x => x.estado === (si.estado === "A la venta" ? "Terminado" : si.estado)) || ETAPAS[0];
+  const sig = progreso(l).piezas.find(x => progreso(l).de(x) !== "hecho");
+  const botones = {
+    Idea: sig ? `<button class="b peq" data-pz="${esc(sig)}">${ico("texto")}Abrir «${esc(sig)}»</button>` : "",
+    Escribiendo: sig ? `<button class="b peq" data-pz="${esc(sig)}">${ico("texto")}Abrir «${esc(sig)}»</button>` : "",
+    Ilustrando: `<button class="b peq" id="irImagenes">${ico("imagenes")}Ir a Prompts de imágenes</button>`,
+    Maquetando: `<button class="b peq" id="encMaq">${ico("copiar")}Copiar encargo de maquetación</button>`,
+    Revisión: `<button class="b peq" data-estado="Terminado">Marcar como terminado</button>`,
+    Terminado: `<button class="b peq" data-estado="A la venta">Poner a la venta</button><button class="link" data-estado="">Reabrir</button>`,
+    "A la venta": `<button class="link" data-estado="Terminado">Retirar de la venta</button>`
+  }[si.estado] || "";
+  return `<section class="que-ahora"><div class="que-cab"><p class="eyebrow">${ico("guia")} Qué hacer ahora · ${esc(si.estado)}</p><p class="que-lead">${esc(si.que)}</p></div>
+    ${si.estado === "A la venta" ? "" : pasosHTML(e.pasos)}<p class="que-botones">${botones}<button class="link" data-ir="guia">Ver el camino completo</button></p></section>`;
+}
+
 VISTAS.inicio = () => {
   const a = DB.autores[0];
   const nombre = a ? String(a.nombre).split(" ").slice(0, 2).join(" ") : "";
@@ -314,6 +375,8 @@ VISTAS.inicio = () => {
     <h1>¿Qué libro vamos a crear hoy?</h1><p class="hero-sub">${frase}</p>
     <button class="b grande" id="heroIdea">${ico("chispa")}Tengo una idea</button></div>
     <div class="hero-arte">${ARTE_LIBRO}</div></section>
+  ${localStorage.getItem(LS + "-bienvenida") ? "" : `<section class="bienvenida">${ico("guia")}<div><b>Esta es tu mesa de trabajo.</b> La app organiza y guarda; Claude escribe y maqueta; ChatGPT ilustra. Mira en un minuto qué se hace en cada sitio.</div><button class="b peq" data-ir="guia">Ver cómo se trabaja</button><button class="link" id="cerrarBienv">Entendido</button></section>`}
+  ${enCurso.length ? `<section class="hoy"><h3>Qué toca hoy</h3>${enCurso.map(l => { const si = situacion(l); return `<button class="hoy-item" data-libro="${l.id}"><span class="estado e-${esc(si.estado.replace(/\s/g, "-"))}">${esc(si.estado)}</span><b>${esc(l.titulo)}</b><small>${esc(si.que)}</small></button>`; }).join("")}</section>` : ""}
   <section class="kpis">${ESTADOS.map(e => { const n = DB.libros.filter(l => (l.estado || "Idea") === e).length; return `<button class="kpi" data-est="${esc(e)}"><b>${n}</b><span>${esc(e)}</span></button>`; }).join("")}</section>
   <div class="dos">
     <section><div class="sec-tit"><h3>En marcha</h3><button class="link" data-ir="catalogo">Ver todos</button></div>
@@ -326,6 +389,8 @@ VISTAS.inicio = () => {
 };
 VISTAS.inicio_on = () => {
   $("#heroIdea").onclick = abrirIdea;
+  const cb = $("#cerrarBienv"); if (cb) cb.onclick = () => { localStorage.setItem(LS + "-bienvenida", "1"); render(); };
+  $("#main").querySelectorAll("[data-libro]").forEach(b => b.onclick = () => { LIBRO = b.dataset.libro; TAB = "catalogo"; render(); scrollTo(0, 0); });
   enlazarTarjetas();
   $("#main").querySelectorAll("[data-ir]").forEach(b => b.onclick = () => ir(b.dataset.ir));
   $("#main").querySelectorAll("[data-est]").forEach(b => b.onclick = () => { FILTRO_EST = b.dataset.est; FILTRO_CAT = ""; ir("catalogo"); });
@@ -433,19 +498,11 @@ function vistaLibro(l) {
         ${prots.length ? `<div><span>Protagonistas</span><b>${prots.map(n => esc(n.nombre)).join(", ")}</b></div>` : ""}
       </div>
       ${(() => { const si = situacion(l), k = ESTADOS.indexOf(si.estado); return `<div class="camino">${ESTADOS.map((e, j) => `<span class="${j < k ? "hecho" : j === k ? "on" : ""}">${j < k ? "✓ " : ""}${esc(e)}</span>`).join("")}</div>
-      <p class="camino-que">${ico("chispa")}<span>${esc(si.que)}</span>
-        ${si.estado === "Maquetando" ? `<button class="b peq" id="encMaq">${ico("copiar")}Copiar encargo de maquetación</button>` : ""}
-        ${si.estado === "Revisión" ? `<button class="b peq" data-estado="Terminado">Marcar como terminado</button>` : ""}
-        ${si.estado === "Terminado" ? `<button class="b peq" data-estado="A la venta">Poner a la venta</button><button class="link" data-estado="">Reabrir</button>` : ""}
-        ${si.estado === "A la venta" ? `<button class="link" data-estado="Terminado">Retirar de la venta</button>` : ""}</p>`; })()}
+`; })()}
       <p class="acciones"><button class="b grande" id="leer">${ico("catalogo")}${driveId(l.pdf) ? "Leer" : "Ver el libro"}</button> <button class="b b2" id="subirImgs">${ico("imagenes")}Subir imágenes o zip</button><input type="file" id="fileImgs" accept="image/*,.zip,application/zip" multiple hidden> <button class="b b2" id="editar">Editar datos</button> <button class="b del" id="borrarL">Borrar</button></p>
     </div></section>
+  ${queHacerAhora(l, situacion(l))}
   ${l.sinopsis ? `<section class="panel"><h3>La idea</h3><p>${esc(l.sinopsis)}</p></section>` : ""}
-  <section class="guia">
-    <div><b>1</b><span><strong>Abre una pieza</strong>Pulsa cualquiera de abajo: portada, prólogo, un capítulo…</span></div>
-    <div><b>2</b><span><strong>Escríbela con Claude</strong>Copia el encargo, pégalo en Claude y trae aquí su respuesta.</span></div>
-    <div><b>3</b><span><strong>Guarda y revisa</strong>Edítala si quieres, márcala como hecha y mírala en «Ver el libro».</span></div>
-  </section>
   <section class="panel"><div class="sec-tit"><h3>Avance · ${p.pct}%</h3><span class="muted">${p.hechas} de ${p.total} piezas</span></div>${barra(p.pct)}
     ${siguientes.length ? `<div class="siguientes"><p class="paso">Siguiente por hacer</p>${siguientes.map(x => `<div class="sig"><span>${esc(x)}</span><button class="b peq" data-pz="${esc(x)}">${ico("texto")}Abrir</button></div>`).join("")}</div>` : `<p class="nota">¡Todas las piezas terminadas! 🎉</p>`}
     <p class="paso">Todas las piezas <span class="muted">· pulsa una para abrirla</span></p>
@@ -462,6 +519,8 @@ function libroEventos() {
   $("#leer").onclick = () => abrirLectura(l);
   const pt = $("#proponerTit"); if (pt) pt.onclick = () => abrirPieza(l, "Portada");
   $("#subirImgs").onclick = () => $("#fileImgs").click();
+  const ii = $("#irImagenes"); if (ii) ii.onclick = () => { IMG = { libro: l.id }; ir("imagenes"); };
+  $("#main").querySelectorAll(".que-ahora [data-ir]").forEach(b => b.onclick = () => ir(b.dataset.ir));
   const em = $("#encMaq"); if (em) em.onclick = () => { navigator.clipboard.writeText(encargoMaquetacion(l)); toast("Encargo copiado: pégalo en el hilo de este libro"); };
   $("#fileImgs").onchange = async e => { let fs = [...e.target.files]; e.target.value = ""; if (!fs.length) return;
     const zips = fs.filter(f => /\.zip$/i.test(f.name) || f.type.includes("zip"));
@@ -587,6 +646,7 @@ VISTAS.autor_on = () => {
 VISTAS.ninos = () => {
   const n = editando.ninos || {};
   return `<div class="cabecera"><div><p class="eyebrow">Universo</p><h2>Protagonistas</h2></div></div>
+  <p class="ayuda">${ico("guia")}<span>Los protagonistas de una saga. Su aspecto («cómo es») se usa para que las imágenes salgan siempre iguales. Solo para cuentos y novelas.</span></p>
   <form id="f">
     <div class="row">${campo("nombre", "Nombre", n.nombre)}${campo("edad", "Edad", n.edad, "number")}${selector("saga", "Saga", sagaOpts(), n.saga)}</div>
     <div class="row">${campo("rol", "Su héroe (caballero, mago, amazona…)", n.rol)}${campo("valor", "Valor a trabajar", n.valor)}${selector("estilo", "Estilo de ilustración", Object.keys(ESTILOS).map(k => [k, k]), n.estilo)}</div>
@@ -618,6 +678,7 @@ function fichaEventos(tabla, pref, ajustar = f => f) {
 VISTAS.sagas = () => {
   const s = editando.sagas || {};
   return `<div class="cabecera"><div><p class="eyebrow">Universo</p><h2>Sagas</h2></div></div>
+  <p class="ayuda">${ico("guia")}<span>Solo para <b>cuentos y novelas</b> que forman una serie (como «El Rey Gonalmar»). Lo que pongas aquí (mensaje, trama, personaje guía) entra en todos los encargos de los libros de la saga. Los manuales no la necesitan.</span></p>
   <form id="f">
     <div class="row">${campo("titulo", "Título de la saga", s.titulo)}${campo("lema", "Lema", s.lema)}${campo("capitulos", "Capítulos por libro", s.capitulos || 12, "number")}${campo("comunes", "Capítulos comunes", s.comunes || "1, 2, 11, 12")}</div>
     ${campo("mensaje", "Mensaje de fondo", s.mensaje, "area")}
@@ -637,7 +698,7 @@ VISTAS.sagas_on = () => fichaEventos("sagas", "s", f => ({ ...f, capitulos: Numb
 VISTAS.personajes = () => {
   const p = editando.personajes || {};
   return `<div class="cabecera"><div><p class="eyebrow">Universo</p><h2>Personajes secundarios</h2></div></div>
-  <p class="muted">Los niños protagonistas están en «Niños». Aquí van el resto: padres, guía, sabio, animales, villano…</p>
+  <p class="ayuda">${ico("guia")}<span>Personajes secundarios de una saga (guía, sabio, animales, villano…). Los protagonistas están en «Protagonistas». Su aspecto se añade a los prompts de imágenes. Solo para cuentos y novelas.</span></p>
   <form id="f">
     <div class="row">${campo("nombre", "Nombre (edición familiar)", p.nombre)}${campo("comercial", "Nombre en la edición comercial", p.comercial)}${selector("saga", "Saga", sagaOpts(), p.saga)}</div>
     ${campo("papel", "Papel en la historia", p.papel)}
@@ -691,7 +752,7 @@ VISTAS.texto = () => {
   const tipos = tiposDe(l); if (!tipos[GEN.tipo]) GEN.tipo = Object.keys(tipos)[0];
   const piezas = piezasDeLibro(l), nar = narrativo(l);
   return `<div class="cabecera"><div><p class="eyebrow">Crear</p><h2>Generador de texto</h2></div></div>
-  <p class="muted">Elige el libro y qué necesitas. El encargo lleva ya los datos del libro y su criterio editorial: cópialo en Claude y guarda aquí la respuesta.</p>
+  <p class="ayuda">${ico("guia")}<span><b>Cuándo usarlo:</b> para piezas sueltas que no son una pieza entera del libro (un caso práctico, una actividad, una autoevaluación, revisar un texto). Para escribir una pieza completa, ábrela desde la ficha del libro. ${donde("app")} copias el encargo → ${donde("claude")} lo pegas en el hilo del libro → ${donde("app")} guardas la respuesta.</span></p>
   <form id="g" class="panel">
     <div class="row">${selector("libro", "Libro", librosOrden().map(x => [x.id, x.titulo + (MANUALES.includes(x.estado) ? " (terminado)" : "")]), l.id)}
       ${selector("pieza", nar ? "Capítulo o pieza" : "Módulo o pieza", [["", "— Todo el libro —"], ...piezas.map(p => [p, p])], GEN.pieza || "")}</div>
@@ -783,7 +844,7 @@ VISTAS.imagenes = () => {
   if (!l) return `<div class="cabecera"><div><p class="eyebrow">Crear</p><h2>Prompts de imágenes</h2></div></div><p class="muted">Crea primero un libro con «Tengo una idea».</p>`;
   const fijosSaga = l.saga ? [...DB.ninos.filter(n => n.saga === l.saga), ...DB.personajes.filter(p => p.saga === l.saga)].filter(p => p.aspecto).map(p => `${p.nombre}: ${p.aspecto}`).join("\n") : "";
   return `<div class="cabecera"><div><p class="eyebrow">Crear</p><h2>Prompts de imágenes</h2></div></div>
-  <p class="muted">Elige el libro. Escribe una escena por línea («Módulo 3: monitores preparando una gymkana»), en español. El estilo y los personajes fijos se añaden en inglés a cada prompt.</p>
+  <p class="ayuda">${ico("guia")}<span><b>Cómo va:</b> ${donde("app")} eliges el libro y revisas las escenas (una por línea, en español) → ${donde("gpt")} pegas el mensaje y escribes «sigue» para cada imagen → ${donde("app")} en la ficha del libro, «Subir imágenes o zip». Si no sabes qué escenas poner, «Pedir escenas a Claude» te prepara el encargo.</span></p>
   <form class="panel" id="g">
     <div class="row">${selector("libro", "Libro", librosOrden().map(x => [x.id, x.titulo]), l.id)}
       ${selector("estilo", "Estilo", Object.keys(ESTILOS_IMG).map(k => [k, k]), IMG.estilo || estiloPorDefecto(l))}</div>
@@ -833,11 +894,12 @@ VISTAS.imagenes_on = () => {
 // ---------- Biblioteca ----------
 let FILTRO = "";
 VISTAS.biblioteca = () => {
-  const lista = DB.textos.filter(t => t.clase !== "portada" && (!FILTRO || JSON.stringify(t).toLowerCase().includes(FILTRO.toLowerCase()))).sort((a, b) => (b.fecha || "").localeCompare(a.fecha || ""));
+  const lista = DB.textos.filter(t => !["portada", "imagen"].includes(t.clase) && (!FILTRO || JSON.stringify(t).toLowerCase().includes(FILTRO.toLowerCase()))).sort((a, b) => (b.fecha || "").localeCompare(a.fecha || ""));
   return `<div class="cabecera"><div><p class="eyebrow">Archivo</p><h2>Biblioteca</h2></div></div>
-  <div class="panel"><input id="q" placeholder="Buscar por niño, tipo o palabra…" value="${esc(FILTRO)}"></div>
+  <p class="ayuda">${ico("guia")}<span>Todo lo que has guardado: textos de piezas, notas del generador y prompts de imágenes. Para trabajar un libro, entra mejor por «Mis libros»; aquí sirve para buscar y copiar.</span></p>
+  <div class="panel"><input id="q" placeholder="Buscar por libro, tipo o palabra…" value="${esc(FILTRO)}"></div>
   ${lista.length ? "" : '<p class="muted">Aún no hay textos guardados. Créalos desde los generadores.</p>'}
-  ${lista.map(t => `<div class="prompt"><b>${esc(t.titulo)}</b> <span class="tag">${esc(t.clase)}</span><span class="tag">${esc(nombreSaga(t.saga))}</span>
+  ${lista.map(t => `<div class="prompt"><b>${esc(t.titulo)}</b> <span class="tag">${esc(t.clase)}</span><span class="tag">${esc(((DB.libros.find(x => x.id === t.libro) || {}).titulo) || nombreSaga(t.saga))}</span>
     <span class="muted">${esc((t.fecha || "").slice(0, 10))}</span>
     <button class="b b2" data-cp="${t.id}" style="padding:3px 10px;font-size:12px">Copiar</button>
     <button class="b del" data-del="${t.id}" style="padding:3px 10px;font-size:12px">Borrar</button>
@@ -860,10 +922,14 @@ VISTAS.ajustes = () => `<div class="cabecera"><div><p class="eyebrow">Archivo</p
   <div class="panel"><h3>Instalar la app</h3>
     <p class="muted">En el ordenador (Chrome o Edge): icono de instalar en la barra de direcciones. En Android: menú ⋮ → «Instalar aplicación». En iPhone o iPad (Safari): Compartir → «Añadir a pantalla de inicio».</p>
     <button class="b b2" id="instalar2" ${INSTALAR ? "" : "hidden"}>Instalar ahora</button></div>
+  <div class="panel"><h3>Ayuda</h3><p class="muted">¿Dudas sobre qué hacer en la app y qué en Claude?</p>
+    <button class="b b2" id="verGuia">${ico("guia")}Ver «Cómo se trabaja»</button> <button class="link" id="verBienv">Volver a mostrar la bienvenida</button></div>
   <div class="panel"><h3>Copia de seguridad</h3>
     <button class="b b2" id="exp">Descargar todo (JSON)</button>
     <label>Importar JSON<input type="file" id="imp" accept=".json"></label></div>`;
 VISTAS.ajustes_on = () => {
+  $("#verGuia").onclick = () => ir("guia");
+  $("#verBienv").onclick = () => { localStorage.removeItem(LS + "-bienvenida"); ir("inicio"); };
   $("#conectar").onclick = async () => { API = $("#api").value.trim(); localStorage.setItem(LS + "-api", API); const r = await cargar(); if (r === "clave") return mostrarLogin("Vuelve a escribir la contraseña."); toast(r === "ok" ? "Conectado" : "Sin conexión"); };
   $("#exp").onclick = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(DB, null, 2)], { type: "application/json" })); a.download = "gestor-libros.json"; a.click(); };
   $("#imp").onchange = async e => { const t = await e.target.files[0].text(); DB = JSON.parse(t); guardarLocal(); if (API) await api({ action: "bulk", data: DB }); toast("Importado"); };
@@ -877,7 +943,7 @@ async function instalar() { if (!INSTALAR) return; INSTALAR.prompt(); await INST
 if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 
 // ---------- actualizaciones: nueva versión de la app y datos frescos de la Sheet ----------
-const APP_V = "19"; // súbelo junto con version.json en cada publicación
+const APP_V = "20"; // súbelo junto con version.json en cada publicación
 async function comprobarVersion() {
   try {
     const j = await (await fetch("version.json?t=" + Date.now(), { cache: "no-store" })).json();
@@ -1061,13 +1127,14 @@ function abrirPieza(l0, pieza) {
       <div class="pe-cab"><h2>${esc(pieza)}</h2>
         <div class="pe-estado">${ESTADO_PIEZA.map(e => `<button class="paso-est${s === e ? " on" : ""}" data-st="${e}">${e[0].toUpperCase() + e.slice(1)}</button>`).join("")}</div></div>
       <div class="pe-pasos">
-        <section><p class="paso"><b>1</b> Encargo para Claude</p>
+        <section><p class="paso"><b>1</b> Encargo para Claude ${donde("claude")}</p>
+          <p class="pe-ayuda">Cópialo y pégalo en el hilo de este libro en Claude. Si quieres cambios, pídeselos allí.</p>
           <label>Indicaciones tuyas para esta pieza (opcional)<textarea id="peNotas" placeholder="Por ejemplo: que incluya un caso práctico de un campamento de verano">${esc(m.dataset.notas || "")}</textarea></label>
           <p class="pe-botones"><button class="b" id="peCopiar">${ico("copiar")}Copiar encargo</button><a class="b b2" href="https://claude.ai/new" target="_blank" rel="noopener">Abrir Claude</a></p>
           <details><summary>Ver el encargo completo</summary><pre id="pePrompt"></pre></details>
         </section>
-        <section><p class="paso"><b>2</b> Texto de la pieza ${tx ? `<span class="muted">· guardado el ${esc((tx.fecha || "").slice(0, 10))}</span>` : ""}</p>
-          <textarea id="peTexto" class="pe-texto" placeholder="Pega aquí lo que te devuelva Claude, o escribe directamente.">${esc(tx ? tx.contenido : "")}</textarea>
+        <section><p class="paso"><b>2</b> Texto de la pieza ${donde("app")} ${tx ? `<span class="muted">· guardado el ${esc((tx.fecha || "").slice(0, 10))}</span>` : ""}</p>
+          <textarea id="peTexto" class="pe-texto" placeholder="Pega aquí la versión final que te dé Claude. Esto es lo que se guarda en el libro.">${esc(tx ? tx.contenido : "")}</textarea>
           <p class="muted" id="peCuenta">${tx ? palabras(tx.contenido) + " palabras" : "Aún no hay texto"}</p>
         </section>
         <section class="pe-imagen"><p class="paso"><b>3</b> Ilustración de la pieza <span class="muted">· opcional</span></p>

@@ -367,3 +367,39 @@ a.b{background:var(--noche);color:#fff;text-decoration:none;display:inline-flex;
 .lectura .al-indice{font-size:10px;letter-spacing:.08em;text-decoration:none;margin-left:10px;opacity:.7}
 .lectura section{scroll-margin-top:70px}
 @media (max-width:600px){.lectura-indice ol{columns:1}}
+/* ---- guías: dónde se hace cada cosa ---- */
+.donde{display:inline-block;font-family:var(--ui);font-size:11px;font-weight:600;letter-spacing:.02em;padding:2px 8px;border-radius:20px;white-space:nowrap;vertical-align:middle}
+.donde.d-app{background:#f3e5bd;color:#6b4f12}
+.donde.d-claude{background:#e7e1fb;color:#4b3a8f}
+.donde.d-gpt{background:#dcf1e4;color:#1f6a3d}
+.donde.d-drive{background:#e1ecfb;color:#24508f}
+.ayuda{display:flex;gap:10px;align-items:flex-start;background:#fbf6ea;border:1px solid #efe2c2;border-radius:10px;padding:12px 14px;font-size:14px;color:#4a4458;line-height:1.6}
+.ayuda>.ico{color:var(--oro);margin-top:3px}
+.tres-donde{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:18px 0 26px}
+.tres-donde>div{border-radius:14px;padding:18px;background:#fff;border:1px solid var(--linea);border-top:5px solid}
+.tres-donde .d-app{border-top-color:var(--oro)}.tres-donde .d-claude{border-top-color:#7c66d6}.tres-donde .d-gpt{border-top-color:#3aa86a}
+.tres-donde b{display:block;font-size:16px;margin:8px 0 4px}.tres-donde p{margin:0;font-size:14px;color:var(--suave);line-height:1.55}
+.tres-donde .ico{width:26px;height:26px}
+.guia-tit{margin:0 0 12px}
+.etapas{display:grid;gap:12px}
+.etapa{display:grid;grid-template-columns:44px 1fr;gap:14px;background:#fff;border:1px solid var(--linea);border-radius:14px;padding:16px 18px}
+.etapa-num{width:38px;height:38px;border-radius:50%;background:var(--noche);color:var(--oro-claro);display:flex;align-items:center;justify-content:center;font-family:var(--titulo);font-size:18px}
+.etapa h4{margin:2px 0 8px;font-size:17px}
+.pasos-guia{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.pasos-guia li{display:grid;grid-template-columns:96px 1fr;gap:10px;align-items:start;font-size:14.5px;line-height:1.5}
+.pasos-guia .donde{justify-self:start;margin-top:2px}
+.reglas ul{margin:6px 0 0;padding-left:1.2em;line-height:1.7}
+.que-ahora{background:#fff;border:1px solid var(--linea);border-left:5px solid var(--oro);border-radius:14px;padding:18px 20px;margin:20px 0}
+.que-ahora .eyebrow{display:flex;align-items:center;gap:6px}.que-ahora .eyebrow .ico{width:16px;height:16px}
+.que-lead{font-size:16px;font-weight:600;margin:4px 0 12px;color:var(--noche)}
+.que-botones{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:14px 0 0}
+.pe-ayuda{font-size:13px;color:var(--suave);margin:-4px 0 8px}
+.bienvenida{display:flex;flex-wrap:wrap;gap:12px;align-items:center;background:var(--noche);color:#eae6f6;border-radius:14px;padding:14px 18px;margin:0 0 18px;font-size:14.5px}
+.bienvenida>div{flex:1;min-width:240px}.bienvenida b{color:var(--oro-claro)}.bienvenida .ico{color:var(--oro-claro);width:22px;height:22px}
+.bienvenida .link{color:#cfc8ea}.bienvenida .b{background:var(--oro);color:var(--noche)}
+.hoy{margin:0 0 18px}.hoy h3{margin:0 0 10px}
+.hoy-item{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;width:100%;text-align:left;background:#fff;border:1px solid var(--linea);border-radius:12px;padding:12px 14px;margin-bottom:8px;cursor:pointer;font:inherit}
+.hoy-item:hover{border-color:var(--oro)}
+.hoy-item .estado{grid-row:span 2;align-self:center}
+.hoy-item small{color:var(--suave);font-size:13px}
+@media (max-width:900px){.tres-donde{grid-template-columns:1fr}.pasos-guia li{grid-template-columns:1fr;gap:4px}}
