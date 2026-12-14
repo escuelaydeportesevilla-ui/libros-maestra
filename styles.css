@@ -427,3 +427,27 @@ a.b{background:var(--noche);color:#fff;text-decoration:none;display:inline-flex;
 .rt-fila small{display:block;color:var(--suave);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rt-fila>div{min-width:0}.rt-fila select{width:100%;min-width:0}
 @media (max-width:700px){.rt-fila{grid-template-columns:1fr}}
+/* Guía paso a paso del libro */
+.guia-barra{position:relative;margin:12px 0 18px;border:2px solid var(--oro);border-radius:16px;background:linear-gradient(180deg,#fffaf0,#fff);box-shadow:0 8px 24px rgba(28,24,56,.12);padding:14px 18px}
+.guia-cab{display:flex;gap:12px;align-items:center;flex-wrap:wrap;font-weight:700;color:var(--noche)}
+.guia-cab span{flex:1;min-width:180px}
+.guia-prog{height:8px;border-radius:4px;background:#efe8d6;overflow:hidden;margin:8px 0 4px}
+.guia-prog i{display:block;height:100%;background:linear-gradient(90deg,var(--oro),var(--oro2));transition:width .4s}
+.guia-paso b{display:block;font-family:var(--titulo);font-size:20px;color:var(--noche);margin:8px 0 4px}
+.guia-paso p{margin:0 0 10px;line-height:1.5}
+.guia-acc{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.guia-form{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-start;margin:0 0 10px}
+.guia-campo{flex:1;min-width:240px;font:inherit;padding:10px 12px;border:1px solid var(--linea);border-radius:10px;background:#fff}
+textarea.guia-campo{min-height:110px}
+.guia-ok{display:inline-block;margin-left:6px;padding:1px 9px;border-radius:999px;background:#3f8f5a;color:#fff;font:600 12px/1.6 var(--ui);vertical-align:middle}
+.guia-est{display:inline-block;margin-left:6px;padding:1px 9px;border-radius:999px;background:#f3ead2;color:#7a5a12;font:600 12px/1.6 var(--ui);vertical-align:middle}
+.guia-lista{margin:12px 0 0;padding-left:4px;list-style:none;display:grid;gap:2px}
+.guia-lista li .link{text-align:left;color:var(--noche);text-decoration:none}
+.guia-lista li.hecho .link{color:var(--suave)}
+.guia-lista li.on .link{font-weight:700}
+.guia-lista small{color:var(--oro)}
+.guia-oferta{display:flex;gap:12px;align-items:center;margin:12px 0 18px;padding:12px 16px;border:1px dashed var(--oro);border-radius:14px;background:#fffaf0}
+.guia-oferta div{flex:1}.guia-oferta small{display:block;color:var(--suave)}
+.guia-pill{position:fixed;right:18px;bottom:18px;z-index:40;border:0;border-radius:999px;padding:10px 16px;background:var(--noche);color:var(--oro-claro);font:600 14px/1 var(--ui);box-shadow:0 8px 22px rgba(0,0,0,.25);cursor:pointer}
+.pe-guia{margin:4px 0 10px;padding:8px 12px;border-radius:10px;background:#fff6e0;border:1px solid #ecd9a6;font-size:14px;line-height:1.45}
+@media (max-width:700px){.guia-acc .b{flex:1 1 100%}.guia-barra{padding:12px}}
