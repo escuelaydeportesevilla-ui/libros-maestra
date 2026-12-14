@@ -257,6 +257,23 @@ async function imagenesDeZip(file) {
   }
   return out;
 }
+function encargoReorganizar(l) {
+  const p = progreso(l), ids = ideasDe(l);
+  return `${contextoLibro(l)}
+
+ENCARGO: REORGANIZAR EL LIBRO CON LAS IDEAS NUEVAS
+Ideas nuevas que todavía no están integradas:
+${ids.filter(i => !i.integrada).map(i => `- (${i.fecha}) ${i.texto}`).join("\n")}
+
+Piezas actuales y su estado: ${p.piezas.map(x => `${x} (${p.de(x)})`).join(" · ")}.
+
+Propón, en este orden:
+1. El índice actualizado (partes y capítulos), marcando qué cambia y por qué.
+2. Qué piezas hay que añadir o quitar en la app (nombres exactos) y si cambia el número de capítulos.
+3. Qué piezas ya escritas hay que revisar para que encajen, y en qué.
+4. El «criterio propio» del libro actualizado, listo para pegar en Editar datos.
+No escribas aún las piezas: espera mi visto bueno.`;
+}
 function encargoMaquetacion(l) {
   const piezas = piezasDeLibro(l), con = piezas.filter(p => imagenPieza(l, p));
   return `MAQUETAR EL LIBRO «${l.titulo}»${l.lema ? ` — ${l.lema}` : ""}
@@ -516,7 +533,13 @@ function vistaLibro(l) {
       <p class="acciones"><button class="b grande" id="leer">${ico("catalogo")}${driveId(l.pdf) ? "Leer" : "Ver el libro"}</button> <button class="b b2" id="subirImgs">${ico("imagenes")}Subir imágenes o zip</button><input type="file" id="fileImgs" accept="image/*,.zip,application/zip" multiple hidden> <button class="b b2" id="editar">Editar datos</button> <button class="b del" id="borrarL">Borrar</button></p>
     </div></section>
   ${queHacerAhora(l, situacion(l))}
-  ${l.sinopsis ? `<section class="panel"><h3>La idea</h3><p>${esc(l.sinopsis)}</p></section>` : ""}
+  ${(() => { const ids = ideasDe(l), pend = ids.filter(i => !i.integrada).length; return `<section class="panel idea-panel"><div class="sec-tit"><h3>La idea</h3>${ids.length ? `<span class="muted">${ids.length} idea${ids.length > 1 ? "s" : ""} añadida${ids.length > 1 ? "s" : ""}</span>` : ""}</div>
+    <p>${esc(l.sinopsis || "")}</p>
+    ${ids.length ? `<p class="paso">Nuevas ideas para el libro</p><ul class="ideas-nuevas">${ids.map((i, k) => `<li class="${i.integrada ? "ok" : "nueva"}"><span>${esc(i.texto)}</span><small>${esc(i.fecha)}${i.integrada ? " · ya integrada" : " · pendiente de reorganizar"}</small><button class="link" data-quitar-idea="${k}">Quitar</button></li>`).join("")}</ul>` : ""}
+    <form id="fNuevaIdea" class="nueva-idea"><textarea name="texto" placeholder="¿Se te ha ocurrido algo más para este libro? Escríbelo aquí: un tema, un capítulo, un enfoque…"></textarea><button class="b b2 peq">+ Añadir idea</button></form>
+    ${pend ? `<div class="reorg">${ico("chispa")}<span><b>${pend === 1 ? "Hay una idea nueva" : `Hay ${pend} ideas nuevas`}</b> sin encajar en el libro. ${donde("app")} copia el encargo → ${donde("claude")} pégalo en el hilo del libro: te propondrá el índice, las piezas y el criterio reorganizados → ${donde("app")} aplica los cambios y marca las ideas como integradas.</span>
+      <p><button class="b peq" id="copiarReorg">${ico("copiar")}Copiar encargo «Reorganizar el libro»</button> <button class="link" id="marcarIntegradas">Ya está reorganizado: marcar como integradas</button></p></div>` : ""}
+  </section>`; })()}
   <section class="panel"><div class="sec-tit"><h3>Avance · ${p.pct}%</h3><span class="muted">${p.hechas} de ${p.total} piezas</span></div>${barra(p.pct)}
     ${siguientes.length ? `<div class="siguientes"><p class="paso">Siguiente por hacer</p>${siguientes.map(x => `<div class="sig"><span>${esc(x)}</span><button class="b peq" data-pz="${esc(x)}">${ico("texto")}Abrir</button></div>`).join("")}</div>` : `<p class="nota">¡Todas las piezas terminadas! 🎉</p>`}
     <p class="paso">Todas las piezas <span class="muted">· pulsa una para abrirla</span></p>
@@ -534,6 +557,12 @@ function libroEventos() {
   $("#leer").onclick = () => abrirLectura(l);
   const pt = $("#proponerTit"); if (pt) pt.onclick = () => abrirPieza(l, "Portada");
   $("#subirImgs").onclick = () => $("#fileImgs").click();
+  $("#fNuevaIdea").onsubmit = async e => { e.preventDefault(); const v = e.target.texto.value.trim(); if (!v) return;
+    const ids = [...ideasDe(l), { texto: v, fecha: new Date().toISOString().slice(0, 10), integrada: false }];
+    await guardar("libros", { ...l, ideas: JSON.stringify(ids) }); toast("Idea añadida al libro"); render(); };
+  $("#main").querySelectorAll("[data-quitar-idea]").forEach(b => b.onclick = async () => { const ids = ideasDe(l); ids.splice(Number(b.dataset.quitarIdea), 1); await guardar("libros", { ...l, ideas: JSON.stringify(ids) }); render(); });
+  const cr = $("#copiarReorg"); if (cr) cr.onclick = () => { navigator.clipboard.writeText(encargoReorganizar(l)); toast("Encargo copiado: pégalo en el hilo de este libro"); };
+  const mi = $("#marcarIntegradas"); if (mi) mi.onclick = async () => { await guardar("libros", { ...l, ideas: JSON.stringify(ideasDe(l).map(i => ({ ...i, integrada: true }))) }); render(); };
   const ii = $("#irImagenes"); if (ii) ii.onclick = () => { IMG = { libro: l.id }; ir("imagenes"); };
   $("#main").querySelectorAll(".que-ahora [data-ir]").forEach(b => b.onclick = () => ir(b.dataset.ir));
   const em = $("#encMaq"); if (em) em.onclick = () => { navigator.clipboard.writeText(encargoMaquetacion(l)); toast("Encargo copiado: pégalo en el hilo de este libro"); };
@@ -594,7 +623,7 @@ Destinatario: ${l.destinatario}
 Estilo de página: ${ESTILOS_PAGINA[l.estilo] || l.estilo}
 Tono de escritura: ${TONOS[l.tono || t.tono] || TONOS.cercano}
 Extensión prevista: ${l.capitulos || t.capitulos} capítulos o módulos
-Idea o sinopsis: ${l.sinopsis || "(sin sinopsis aún)"}
+Idea o sinopsis: ${l.sinopsis || "(sin sinopsis aún)"}${ideasDe(l).length ? `\nIdeas añadidas después (tenlas en cuenta):\n${ideasDe(l).map(i => "- " + i.texto).join("\n")}` : ""}
 ${s ? `Saga: ${s.titulo}. Mensaje: ${s.mensaje}. Trama común: ${s.trama}\n` : ""}${l.normativa ? `Normativa de referencia indicada por el autor:\n${l.normativa}\n` : ""}${a.nombre ? `Autor: ${a.nombre}${a.titulacion ? ", " + a.titulacion : ""}${a.experiencia ? ". Experiencia: " + a.experiencia : ""}\n` : ""}
 CRITERIO EDITORIAL DE ESTE TIPO DE LIBRO: ${t.cierre}${l.criterio ? `\n\nCRITERIO PROPIO DE ESTE LIBRO (manda sobre el anterior si chocan):\n${l.criterio}` : ""}`;
 }
@@ -835,7 +864,27 @@ const AMBIENTES = {
   familias: "familias en su día a día con el deporte y el juego: casa, parque, gradas, viajes a partidos",
   universitario: "contextos educativos y deportivos reales, aulas, instalaciones deportivas y actividades al aire libre"
 };
-const ambientePorDefecto = l => l.ambiente_img || AMBIENTES[l.tipo] || "";
+const ideasDe = l => { try { return JSON.parse(l.ideas || "[]"); } catch { return []; } };
+// Ambiente de las imágenes sacado de la idea del libro (y de las ideas añadidas)
+function ambienteDesdeIdea(l) {
+  const t = norm([l.sinopsis, ...ideasDe(l).map(i => i.texto)].join(" "));
+  const hay = re => re.test(t);
+  const lista = (pares) => pares.filter(([re]) => hay(re)).map(([, v]) => v);
+  const deportes = lista([[/futbol/, "fútbol"], [/baloncesto|basket/, "baloncesto"], [/balonmano/, "balonmano"], [/voleibol|voley/, "voleibol"], [/atletismo/, "atletismo"], [/natacion|piscina/, "natación"], [/tenis/, "tenis"], [/padel/, "pádel"], [/gimnasia/, "gimnasia"], [/judo|karate|taekwondo/, "artes marciales"], [/patinaje|patin/, "patinaje"], [/ciclismo|bici/, "ciclismo"], [/rugby/, "rugby"], [/hockey/, "hockey"], [/senderismo|excursion/, "senderismo"]]);
+  if (hay(/colectiv|de equipo|equipos/)) deportes.unshift("deportes de equipo");
+  if (hay(/individual/)) deportes.push("deportes individuales");
+  let edad = hay(/prebenjamin|1º y 2º de primaria|1\.?º y 2\.?º/) ? "niños y niñas de 6 a 8 años" : hay(/benjamin/) ? "niños y niñas de 8 a 10 años" : hay(/alevin/) ? "niños y niñas de 10 a 12 años" : "";
+  const m = t.match(/(\d{1,2})\s*(?:a|-)\s*(\d{1,2})\s*anos/); if (!edad && m) edad = `niños y niñas de ${m[1]} a ${m[2]} años`;
+  if (!edad) edad = hay(/adolescen|jovenes|juvenil/) ? "jóvenes" : hay(/ninos|ninas|infancia|infantil/) ? "niños y niñas" : hay(/universit|estudiantes|alumnado/) ? "estudiantes" : "";
+  const personas = lista([[/entrenador/, "su entrenador o entrenadora"], [/monitor/, "sus monitores"], [/profesor|docente|maestr/, "su profesor o profesora"], [/padres|madres|familia|progenitor/, "las familias cerca"]]);
+  const lugares = lista([[/campament|acampada/, "campamentos"], [/pabellon/, "pabellones"], [/pista/, "pistas"], [/campo/, "campos de juego"], [/playa/, "la playa"], [/piscina/, "la piscina"], [/montana/, "la montaña"], [/naturaleza|bosque|rio/, "la naturaleza"], [/parque/, "parques"], [/patio|colegio|escuela/, "el colegio"], [/aula|clase/, "el aula"], [/albergue/, "albergues"]]);
+  const sitio = ([l.sinopsis, ...ideasDe(l).map(i => i.texto)].join(" ").match(/\b(?:en|de) ((?:la |el )?(?:Sierra|Andalucía|Sevilla|Córdoba|Granada|Málaga|Cádiz|Huelva|Jaén|Almería|Cazorla|Doñana|Grazalema)[\wáéíóúñ ]{0,30})/) || [])[1];
+  const actividad = hay(/entrenador|entrenamiento/) ? "entrenamientos y partidos" : hay(/campament|ocio|tiempo libre/) ? "actividades de ocio y tiempo libre" : hay(/clase|aula|curso/) ? "sesiones y actividades" : "escenas cotidianas";
+  if (!deportes.length && !edad && !personas.length && !lugares.length) return AMBIENTES[l.tipo] || "";
+  const lugs = hay(/entrenador|deport/) ? [...new Set([...lugares.filter(x => !["pistas", "pabellones", "campos de juego"].includes(x)), "pistas", "campos y pabellones"])] : lugares;
+  return `${actividad}${deportes.length ? " de " + deportes.join(", ") : ""}${edad ? " con " + edad : ""}${personas.length ? ", con " + personas.join(" y ") : ""}${lugs.length ? ", en " + lugs.join(", ") : ""}${sitio ? " (" + sitio.trim() + ")" : ""}`;
+}
+const ambientePorDefecto = l => l.ambiente_img || ambienteDesdeIdea(l);
 const IAS = {
   generica: ["Cualquier IA", (t, f) => `${t} Aspect ratio ${f}.`],
   midjourney: ["Midjourney", (t, f) => `${t} --ar ${f} --style raw --no text, letters, watermark`],
@@ -878,7 +927,8 @@ VISTAS.imagenes = () => {
     <div class="row">${selector("ia", "Para qué IA", Object.entries(IAS).map(([k, [n]]) => [k, n]), IMG.ia || "chatgpt")}
       ${selector("formato", "Formato", [["3:2", "Apaisado 3:2"], ["16:9", "Panorámico 16:9"], ["1:1", "Cuadrado"], ["2:3", "Vertical 2:3 (portada)"]], IMG.formato || "3:2")}</div>
     ${campo("fijos", "Personajes o elementos que se repiten (uno por línea: «Nombre: cómo es»)", IMG.fijos ?? (l.fijos_img || fijosSaga), "area")}
-    ${campo("ambiente", "Ambiente general del libro (opcional)", IMG.ambiente ?? ambientePorDefecto(l))}
+    ${campo("ambiente", "Ambiente general del libro", IMG.ambiente ?? ambientePorDefecto(l))}
+    <p class="muted peq-nota">${l.ambiente_img ? `Es tu versión. <button type="button" class="link" id="ambIdea">Volver a sacarlo de la idea del libro</button>` : "Sale de la idea del libro (y de las ideas que le añadas). Si lo cambias, se guarda tu versión."}</p>
     ${campo("escenas", "Escenas (una por línea). Para otro estilo en una sola imagen: «Capítulo 3 [esquema]: …»", IMG.escenas ?? escenasDeLibro(l), "area")}
     <p><button class="b">Crear prompts</button> <button type="button" class="b b2" id="pedirEscenas">${ico("chispa")}Pedir escenas a Claude</button></p>
   </form>
@@ -892,13 +942,16 @@ VISTAS.imagenes_on = () => {
   const guardaForm = () => Object.assign(IMG, leer(f));
   $("[name=libro]").onchange = e => { IMG = { libro: e.target.value }; render(); };
   $("[name=escenas]").style.minHeight = "240px";
+  const ai = $("#ambIdea"); if (ai) ai.onclick = async () => { const lb = libroSel(IMG.libro); await guardar("libros", { ...lb, ambiente_img: "" }, true); delete IMG.ambiente; render(); };
   $("#pedirEscenas").onclick = () => { guardaForm(); const l = libroSel(IMG.libro);
     navigator.clipboard.writeText(`${contextoLibro(l)}\n\nENCARGO: Propón las ilustraciones del libro: portada, contraportada, una por cada capítulo o módulo y 3 extras. Una por línea, con el formato «Pieza: descripción visual concreta de la escena» (quién aparece, qué hace, dónde, momento del día), en español y sin texto dentro de la imagen.${IMG.ambiente ? "\nAmbiente general: " + IMG.ambiente : ""}`);
     toast("Encargo copiado: pega en «Escenas» lo que te devuelva Claude"); };
   f.onsubmit = e => {
     e.preventDefault(); guardaForm();
     const lb = libroSel(IMG.libro);
-    if (lb && (lb.estilo_img !== IMG.estilo || (lb.ambiente_img || "") !== (IMG.ambiente || "") || (lb.fijos_img || "") !== (IMG.fijos || ""))) guardar("libros", { ...lb, estilo_img: IMG.estilo, ambiente_img: IMG.ambiente || "", fijos_img: IMG.fijos || "" }, true);
+    const ambGuardar = (IMG.ambiente || "") === ambienteDesdeIdea(lb) ? "" : (IMG.ambiente || "");
+    IMG.ambiente = IMG.ambiente || "";
+    if (lb && (lb.estilo_img !== IMG.estilo || (lb.ambiente_img || "") !== ambGuardar || (lb.fijos_img || "") !== (IMG.fijos || ""))) guardar("libros", { ...lb, estilo_img: IMG.estilo, ambiente_img: ambGuardar, fijos_img: IMG.fijos || "" }, true);
     const fijos = String(IMG.fijos || "").split("\n").map(x => x.split(":")).filter(x => x.length > 1 && x[1].trim()).map(([n, ...d]) => ({ nombre: n.trim(), aspecto: d.join(":").trim() }));
     const lineas = String(IMG.escenas || "").split("\n").map(x => x.trim()).filter(x => /:\s*\S/.test(x));
     IMG.salida = lineas.map(x => {
@@ -974,7 +1027,7 @@ async function instalar() { if (!INSTALAR) return; INSTALAR.prompt(); await INST
 if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 
 // ---------- actualizaciones: nueva versión de la app y datos frescos de la Sheet ----------
-const APP_V = "23"; // súbelo junto con version.json en cada publicación
+const APP_V = "24"; // súbelo junto con version.json en cada publicación
 async function comprobarVersion() {
   try {
     const j = await (await fetch("version.json?t=" + Date.now(), { cache: "no-store" })).json();
