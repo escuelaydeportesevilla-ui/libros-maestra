@@ -820,9 +820,18 @@ const ESTILOS_IMG = {
   ...ESTILOS,
   "ilustración editorial": "modern editorial illustration: clean shapes, limited warm palette, subtle textures, friendly people of diverse ages, clear storytelling composition, no text or lettering",
   "plano técnico / infografía": "flat vector infographic style: simple geometric shapes, clear icons, generous white space, consistent line weight, educational and professional look, no text or lettering",
+  "viñeta de humor": "humorous newspaper-cartoon style: loose expressive ink lines, flat colours or light watercolour wash, exaggerated funny poses and faces, lots of white space, warm and kind humour, no speech balloons, no text or lettering",
+  "esquema de juego / diagrama de campo": "clean top-down sports diagram of a game or drill: simple court or field seen from above, children as coloured round markers, cones, balls and arrows showing movement, flat colours, clear and minimal like a coaching board, no text or lettering",
   "fotografía realista": "realistic documentary photograph: natural light, authentic outdoor leisure and sports setting in Spain, candid moment, shallow depth of field, no text, no logos, no identifiable minors' faces in close-up"
 };
-const estiloPorDefecto = l => l.estilo === "infantil" ? "acuarela suave" : l.estilo === "tecnico" ? "ilustración editorial" : "ilustración editorial";
+const estiloPorDefecto = l => (l.estilo_img && ESTILOS_IMG[l.estilo_img]) ? l.estilo_img : l.tipo === "profesional" ? "viñeta de humor" : l.estilo === "infantil" ? "acuarela suave" : "ilustración editorial";
+const AMBIENTES = {
+  formacion: "actividades de ocio y tiempo libre al aire libre: campamentos, juegos, naturaleza, grupos de niños y jóvenes con sus monitores",
+  profesional: "entrenamientos y juegos deportivos con niños y niñas, en el patio, la pista, el pabellón o el campo, con su entrenador o entrenadora",
+  familias: "familias en su día a día con el deporte y el juego: casa, parque, gradas, viajes a partidos",
+  universitario: "contextos educativos y deportivos reales, aulas, instalaciones deportivas y actividades al aire libre"
+};
+const ambientePorDefecto = l => l.ambiente_img || AMBIENTES[l.tipo] || "";
 const IAS = {
   generica: ["Cualquier IA", (t, f) => `${t} Aspect ratio ${f}.`],
   midjourney: ["Midjourney", (t, f) => `${t} --ar ${f} --style raw --no text, letters, watermark`],
@@ -847,7 +856,7 @@ CÓMO TRABAJAMOS
 3. Cuando yo escriba «sigue», genera la siguiente de la lista, sin preguntarme nada más. Si escribo «repite», vuelve a hacer la última con el mismo estilo.
 
 LISTA
-${IMG.salida.map((p, i) => `${i + 1}. ${p.archivo} · formato ${p.fmt === "2:3" ? "vertical" : p.fmt === "1:1" ? "cuadrado" : "horizontal"} (${p.fmt}) · ${p.escena}`).join("\n")}`;
+${IMG.salida.map((p, i) => `${i + 1}. ${p.archivo}${p.estilo !== IMG.estilo ? ` · ESTILO DISTINTO: ${ESTILOS_IMG[p.estilo]}` : ""} · formato ${p.fmt === "2:3" ? "vertical" : p.fmt === "1:1" ? "cuadrado" : "horizontal"} (${p.fmt}) · ${p.escena}`).join("\n")}`;
 }
 const escenasDeLibro = l => piezasDeLibro(l).filter(p => /^(Portada|Contraportada|Capítulo|Módulo|Unidad)/.test(p)).map(p => {
   const tx = textoPieza(l, p), tit = tx ? (tx.contenido.split("\n").find(x => x.trim()) || "").replace(/^#+\s*/, "").slice(0, 80) : "";
@@ -865,8 +874,8 @@ VISTAS.imagenes = () => {
     <div class="row">${selector("ia", "Para qué IA", Object.entries(IAS).map(([k, [n]]) => [k, n]), IMG.ia || "chatgpt")}
       ${selector("formato", "Formato", [["3:2", "Apaisado 3:2"], ["16:9", "Panorámico 16:9"], ["1:1", "Cuadrado"], ["2:3", "Vertical 2:3 (portada)"]], IMG.formato || "3:2")}</div>
     ${campo("fijos", "Personajes o elementos que se repiten (uno por línea: «Nombre: cómo es»)", IMG.fijos ?? fijosSaga, "area")}
-    ${campo("ambiente", "Ambiente general del libro (opcional)", IMG.ambiente ?? (narrativo(l) ? "" : "actividades de ocio y tiempo libre al aire libre en Andalucía: campamentos, juegos, naturaleza, grupos de niños y jóvenes con sus monitores"))}
-    ${campo("escenas", "Escenas (una por línea)", IMG.escenas ?? escenasDeLibro(l), "area")}
+    ${campo("ambiente", "Ambiente general del libro (opcional)", IMG.ambiente ?? ambientePorDefecto(l))}
+    ${campo("escenas", "Escenas (una por línea). Para otro estilo en una sola imagen: «Capítulo 3 [esquema]: …»", IMG.escenas ?? escenasDeLibro(l), "area")}
     <p><button class="b">Crear prompts</button> <button type="button" class="b b2" id="pedirEscenas">${ico("chispa")}Pedir escenas a Claude</button></p>
   </form>
   ${IMG.salida ? `<div class="panel">${(IMG.ia || "chatgpt") === "chatgpt" ? `<div class="lote-gpt"><p><b>Todo de una vez en ChatGPT.</b> Copia este único mensaje y pégalo en ChatGPT: hará la primera imagen, y para cada siguiente solo tendrás que escribir «sigue». Cada imagen sale con su nombre de archivo (portada.png, modulo_3.png…). Descárgalas con ese nombre y súbelas todas juntas con «Subir imágenes» en la ficha del libro: la app las coloca sola.</p>
@@ -884,14 +893,18 @@ VISTAS.imagenes_on = () => {
     toast("Encargo copiado: pega en «Escenas» lo que te devuelva Claude"); };
   f.onsubmit = e => {
     e.preventDefault(); guardaForm();
+    const lb = libroSel(IMG.libro);
+    if (lb && (lb.estilo_img !== IMG.estilo || (lb.ambiente_img || "") !== (IMG.ambiente || ""))) guardar("libros", { ...lb, estilo_img: IMG.estilo, ambiente_img: IMG.ambiente || "" }, true);
     const fijos = String(IMG.fijos || "").split("\n").map(x => x.split(":")).filter(x => x.length > 1 && x[1].trim()).map(([n, ...d]) => ({ nombre: n.trim(), aspecto: d.join(":").trim() }));
     const lineas = String(IMG.escenas || "").split("\n").map(x => x.trim()).filter(x => /:\s*\S/.test(x));
     IMG.salida = lineas.map(x => {
-      const [titulo, ...resto] = x.split(":"), escena = resto.join(":").trim();
+      let [titulo, ...resto] = x.split(":"), escena = resto.join(":").trim(), estilo = IMG.estilo;
+      const mm = titulo.match(/\[([^\]]+)\]/); // «Capítulo 3 [esquema]: …» cambia el estilo solo en esa imagen
+      if (mm) { const k = Object.keys(ESTILOS_IMG).find(e => norm(e).startsWith(norm(mm[1]).trim())); if (k) estilo = k; titulo = titulo.replace(mm[0], "").trim(); }
       const usar = fijos.filter(p => escena.toLowerCase().includes(p.nombre.toLowerCase()));
-      const base0 = `Scene: ${escena}.${IMG.ambiente ? " Setting: " + IMG.ambiente + "." : ""}${usar.length ? " Characters: " + usar.map(p => `${p.nombre}: ${p.aspecto}`).join(". ") + "." : ""} Style: ${ESTILOS_IMG[IMG.estilo]}.`;
+      const base0 = `Scene: ${escena}.${IMG.ambiente ? " Setting: " + IMG.ambiente + "." : ""}${usar.length ? " Characters: " + usar.map(p => `${p.nombre}: ${p.aspecto}`).join(". ") + "." : ""} Style: ${ESTILOS_IMG[estilo]}.`;
       const base = base0, fmt = /^Portada/.test(titulo) ? "2:3" : IMG.formato;
-      return { titulo: titulo.trim(), escena, fmt, archivo: archivoDe(titulo.trim()), texto: IAS[IMG.ia || "chatgpt"][1](base, fmt) };
+      return { titulo: titulo.trim(), escena, fmt, estilo, archivo: archivoDe(titulo.trim()), texto: IAS[IMG.ia || "chatgpt"][1](base, fmt) };
     });
     render();
   };
@@ -957,7 +970,7 @@ async function instalar() { if (!INSTALAR) return; INSTALAR.prompt(); await INST
 if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 
 // ---------- actualizaciones: nueva versión de la app y datos frescos de la Sheet ----------
-const APP_V = "21"; // súbelo junto con version.json en cada publicación
+const APP_V = "22"; // súbelo junto con version.json en cada publicación
 async function comprobarVersion() {
   try {
     const j = await (await fetch("version.json?t=" + Date.now(), { cache: "no-store" })).json();
