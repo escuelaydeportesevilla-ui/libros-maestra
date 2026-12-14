@@ -107,10 +107,11 @@ const MENU = [
 let TAB = "inicio";
 function ir(tab) { TAB = tab; editando = {}; if (tab !== "catalogo") LIBRO = null; document.body.classList.remove("menu-abierto"); render(); scrollTo(0, 0); refrescarDatos(); }
 function pintarMenu() {
-  $("#nav").innerHTML = `<button class="cta" id="btnIdea">${ico("chispa")}Tengo una idea</button>` +
+  $("#nav").innerHTML = `<button class="cta" id="btnIdea">${ico("chispa")}Tengo una idea</button><button class="cta-2" id="btnBorr">${ico("catalogo")}Continuar un libro empezado</button>` +
     MENU.map(([g, items]) => `<div class="grupo">${g}</div>` + items.map(([k, t]) => `<button data-tab="${k}" class="${TAB === k ? "on" : ""}">${ico(k)}${t}</button>`).join("")).join("");
   $("#nav").querySelectorAll("[data-tab]").forEach(b => b.onclick = () => ir(b.dataset.tab));
   $("#btnIdea").onclick = abrirIdea;
+  $("#btnBorr").onclick = abrirBorrador;
 }
 
 const VISTAS = {};
@@ -238,6 +239,21 @@ function repartirImagenes(l, files) {
   };
 }
 // Lee las imágenes de un .zip en el navegador (sin librerías: DecompressionStream)
+async function archivoDeZip(file, ruta) { // devuelve el contenido (texto) de un archivo dentro de un zip (p. ej. word/document.xml de un .docx)
+  const buf = new Uint8Array(await file.arrayBuffer()), dv = new DataView(buf.buffer);
+  let e = buf.length - 22; while (e >= 0 && dv.getUint32(e, true) !== 0x06054b50) e--;
+  if (e < 0) throw new Error("zip");
+  const total = dv.getUint16(e + 10, true); let p = dv.getUint32(e + 16, true);
+  for (let i = 0; i < total; i++) {
+    const metodo = dv.getUint16(p + 10, true), tam = dv.getUint32(p + 20, true), nl = dv.getUint16(p + 28, true), xl = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true), loc = dv.getUint32(p + 42, true);
+    const nombre = new TextDecoder().decode(buf.subarray(p + 46, p + 46 + nl)); p += 46 + nl + xl + cl;
+    if (nombre !== ruta) continue;
+    const ini = loc + 30 + dv.getUint16(loc + 26, true) + dv.getUint16(loc + 28, true), datos = buf.subarray(ini, ini + tam);
+    const bytes = metodo === 8 ? new Uint8Array(await new Response(new Blob([datos]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).arrayBuffer()) : datos;
+    return new TextDecoder().decode(bytes);
+  }
+  return null;
+}
 async function imagenesDeZip(file) {
   const buf = new Uint8Array(await file.arrayBuffer()), dv = new DataView(buf.buffer);
   let e = buf.length - 22; while (e >= 0 && dv.getUint32(e, true) !== 0x06054b50) e--;
@@ -256,6 +272,120 @@ async function imagenesDeZip(file) {
     out.push(new File([bytes], base, { type: tipos[ext] }));
   }
   return out;
+}
+// ---------- Continuar un libro empezado: importar un borrador (Word, texto o pegado) ----------
+async function textoDeArchivo(f) {
+  if (/\.docx$/i.test(f.name)) {
+    const xml = await archivoDeZip(f, "word/document.xml"); if (!xml) throw new Error("docx");
+    const doc = new DOMParser().parseFromString(xml, "application/xml"), W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+    return [...doc.getElementsByTagNameNS(W, "p")].map(pp => {
+      const st = (pp.getElementsByTagNameNS(W, "pStyle")[0] || { getAttributeNS: () => "" }).getAttributeNS(W, "val") || "";
+      const txt = [...pp.getElementsByTagNameNS(W, "t")].map(t => t.textContent).join("");
+      const niv = (st.match(/(?:Heading|Ttulo|Titulo|Título)(\d)/i) || [])[1];
+      return niv && txt.trim() ? "#".repeat(Math.min(3, Number(niv))) + " " + txt.trim() : /^(Title|Ttulo|Titulo|Título)$/i.test(st) && txt.trim() ? "# " + txt.trim() : txt;
+    }).join("\n").replace(/\n{3,}/g, "\n\n").trim();
+  }
+  return (await f.text()).replace(/\r/g, "").trim();
+}
+const SECCIONES_FIJAS = [[/^(pr[oó]logo|introducci[oó]n|presentaci[oó]n)/i, "Prólogo"], [/^dedicatoria/i, "Dedicatoria"], [/^[ií]ndice/i, "Índice"], [/^(ep[ií]logo|conclusi[oó]n|despedida)/i, "Epílogo"], [/^bibliograf[ií]a|^referencias/i, "Bibliografía básica"], [/^glosario/i, "Glosario"], [/^(sobre el autor|el autor|perfil)/i, "Perfil profesional del autor"], [/^(preguntas para pensar)/i, "Preguntas para pensar"]];
+function trocearBorrador(texto) {
+  const lineas = texto.split("\n"), secciones = [];
+  const esCab = x => { const t = x.trim(); if (!t || t.length > 90) return false;
+    return /^#{1,3}\s+\S/.test(t) || /^(cap[ií]tulo|m[oó]dulo|unidad|tema|lecci[oó]n)\s+([\divxlc]+|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce)\b/i.test(t) || SECCIONES_FIJAS.some(([re]) => re.test(t.replace(/^#+\s*/, ""))) || (/^\d{1,2}[.)]\s+[A-ZÁÉÍÓÚÑ¿¡]/.test(t) && !/[.;:]$/.test(t)); };
+  let actual = { titulo: "Inicio del borrador", lineas: [] };
+  for (const x of lineas) { if (esCab(x)) { if (actual.lineas.join("").trim() || actual.titulo !== "Inicio del borrador") secciones.push(actual); actual = { titulo: x.trim().replace(/^#+\s*/, ""), lineas: [] }; } else actual.lineas.push(x); }
+  secciones.push(actual);
+  return secciones.map(sc => ({ titulo: sc.titulo, texto: sc.lineas.join("\n").trim() })).filter(sc => sc.texto || sc.titulo !== "Inicio del borrador");
+}
+const NUMS = { uno: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10, once: 11, doce: 12, primero: 1, segundo: 2, tercero: 3 };
+function asignarSecciones(secciones, piezas, tituloLibro) {
+  const caps = piezas.filter(p => /^(Capítulo|Módulo|Unidad) \d+$/.test(p)); let k = 0; const usadas = new Set();
+  return secciones.map((sc, i) => {
+    if (i === 0 && tituloLibro && sc.titulo === tituloLibro) return { ...sc, pz: "" }; // el título del libro y su entradilla
+    const fija = SECCIONES_FIJAS.find(([re]) => re.test(sc.titulo));
+    let pz = fija ? (piezas.find(p => p.startsWith(fija[1].split(" ")[0])) || "") : "";
+    if (!pz && i === 0 && sc.titulo === "Inicio del borrador") pz = piezas.find(p => /^Prólogo/.test(p)) || "";
+    const mn = !pz && norm(sc.titulo).match(/^(?:capitulo|modulo|unidad|tema|leccion)\s+(\d+|[a-z]+)/);
+    const num = mn ? (Number(mn[1]) || NUMS[mn[1]] || 0) : 0;
+    if (num && caps[num - 1] && !usadas.has(caps[num - 1])) { pz = caps[num - 1]; k = Math.max(k, num); }
+    if (!pz) { while (caps[k] && usadas.has(caps[k])) k++; pz = caps[k++] || ""; }
+    if (usadas.has(pz)) pz = ""; if (pz) usadas.add(pz);
+    return { ...sc, pz };
+  });
+}
+function abrirBorrador() {
+  const m = $("#modal"); let texto = "", nombre = "";
+  const paso1 = () => {
+    m.innerHTML = `<div class="modal-caja borrador"><button class="cerrar" aria-label="Cerrar">×</button>
+      <p class="eyebrow">${ico("catalogo")} Continuar un libro empezado</p><h2>Trae tu borrador</h2>
+      <p class="muted">Sube el archivo (Word .docx, .txt o .md) o pega el texto. La app lo reparte en piezas por sus títulos de capítulo, y después lo terminas con Claude en el hilo del libro. Si lo tienes en Google Docs: Archivo → Descargar → Microsoft Word. Si es un PDF, ábrelo, copia el texto y pégalo aquí.</p>
+      <label class="subir-borrador">${ico("imagenes")}<span><b>Elegir archivo</b><small>.docx · .txt · .md</small></span><input type="file" id="fBorr" accept=".docx,.txt,.md,text/plain" hidden></label>
+      <p class="paso">o pega el texto</p><textarea id="tBorr" class="idea-txt" placeholder="Pega aquí tu borrador completo…"></textarea>
+      <p><button class="b grande" id="sigBorr">Continuar</button></p></div>`;
+    m.classList.add("abierto"); m.querySelector(".cerrar").onclick = cerrar; m.onclick = e => { if (e.target === m) cerrar(); };
+    $("#fBorr").onchange = async e => { const f = e.target.files[0]; if (!f) return; try { toast("Leyendo " + f.name + "…"); texto = await textoDeArchivo(f); nombre = f.name.replace(/\.[^.]+$/, ""); paso2(); } catch { toast("No he podido leer ese archivo. Prueba a pegar el texto."); } };
+    $("#sigBorr").onclick = () => { texto = $("#tBorr").value.trim(); if (texto.length < 50) return toast("Pega el borrador o elige un archivo"); paso2(); };
+  };
+  const paso2 = () => {
+    const secciones = trocearBorrador(texto), prop = proponerTipo(texto.slice(0, 4000)) || { tipo: "abierto", motivo: "" };
+    let tipo = prop.tipo;
+    const primera = texto.split("\n").map(x => x.trim().replace(/^#+\s*/, "")).find(Boolean) || "";
+    const titulo = primera.length < 80 && !/^(cap[ií]tulo|pr[oó]logo|introducci)/i.test(primera) ? primera : (nombre || "");
+    const ncap = secciones.filter((sc, i) => !SECCIONES_FIJAS.some(([re]) => re.test(sc.titulo)) && sc.titulo !== "Inicio del borrador" && !(i === 0 && sc.titulo === titulo)).length;
+    const pinta = () => {
+      const t = TIPOS_LIBRO[tipo], piezas = piezasDeLibro({ tipo, capitulos: Math.max(ncap, t.capitulos), piezas_estado: "" }), asig = asignarSecciones(secciones, piezas, titulo);
+      const largas = secciones.filter(sc => sc.texto.length > 45000).length;
+      m.innerHTML = `<div class="modal-caja borrador"><button class="cerrar" aria-label="Cerrar">×</button>
+        <p class="eyebrow">${ico("catalogo")} Continuar un libro empezado</p><h2>Así queda tu borrador</h2>
+        <p class="muted">${palabras(texto).toLocaleString("es")} palabras · ${secciones.length} partes encontradas. Revisa a qué pieza va cada parte y crea el libro.</p>
+        <form id="fBorr2">
+          <div class="row">${campo("titulo", "Título", titulo)}${selector("tipo", "Tipo de libro", tipoOpts(), tipo)}</div>
+          ${prop.motivo ? `<p class="propuesta">${ico("chispa")}<span>Te propongo <b>${esc(TIPOS_LIBRO[prop.tipo].nombre)}</b>, porque ${esc(prop.motivo)}.</span></p>` : ""}
+          <div class="row">${campo("destinatario", "¿Para quién?", t.destinatario)}${selector("tono", "Tono", Object.entries(TONOS).map(([k, v]) => [k, v.split(":")[0]]), t.tono || "cercano")}${campo("capitulos", "Capítulos", Math.max(ncap, t.capitulos), "number")}</div>
+          ${campo("sinopsis", "¿De qué va? (una o dos frases; si lo dejas así, uso el principio del borrador)", ((secciones[0] && secciones[0].titulo === titulo && secciones[0].texto) || texto.replace(/^#.*$/gm, "")).replace(/\s+/g, " ").trim().slice(0, 300), "area")}
+          <p class="paso">Partes del borrador → piezas del libro</p>
+          <div class="reparto-textos">${asig.map((sc, i) => `<div class="rt-fila"><div><b>${esc(sc.titulo)}</b><small>${palabras(sc.texto)} palabras · ${esc(sc.texto.slice(0, 90))}…</small></div>
+            <select data-sec="${i}"><option value="">— No usar —</option>${piezas.map(p => `<option${p === sc.pz ? " selected" : ""}>${esc(p)}</option>`).join("")}<option value="+">+ Pieza nueva con este título</option></select></div>`).join("")}</div>
+          ${largas ? `<p class="aviso-titulo">Hay ${largas} parte(s) muy largas (más de 45.000 caracteres): se guardarán cortadas. Mejor divídelas con títulos de capítulo antes de subirlas.</p>` : ""}
+          <p><button class="b grande">${ico("chispa")}Crear el libro con mi borrador</button> <button type="button" class="link" id="atrasBorr">Volver</button></p>
+        </form></div>`;
+      m.querySelector(".cerrar").onclick = cerrar; $("#atrasBorr").onclick = paso1;
+      $("[name=tipo]").onchange = e => { tipo = e.target.value; pinta(); };
+      $("#fBorr2").onsubmit = async e => {
+        e.preventDefault(); const f = leer(e.target), b = e.target.querySelector("button.grande"); b.disabled = true; b.textContent = "Creando…";
+        const sel = [...m.querySelectorAll("select[data-sec]")].map(x => ({ sc: secciones[x.dataset.sec], pz: x.value === "+" ? secciones[x.dataset.sec].titulo : x.value })).filter(x => x.pz);
+        const base = piezasDeLibro({ tipo, capitulos: Number(f.capitulos) || 1, piezas_estado: "" });
+        const extra = [...new Set(sel.map(x => x.pz).filter(p => !base.includes(p)))];
+        const st = {}; sel.forEach(x => st[x.pz] = "en curso"); if (extra.length) st._extra = extra;
+        const l = { id: uid("l"), titulo: f.titulo.trim() || tituloDesdeIdea(f.sinopsis, tipo), tipo, estado: "Escribiendo", destinatario: f.destinatario, formato: TIPOS_LIBRO[tipo].formato, estilo: TIPOS_LIBRO[tipo].estilo, capitulos: Number(f.capitulos) || TIPOS_LIBRO[tipo].capitulos, autor: (DB.autores[0] || {}).id || "", sinopsis: f.sinopsis, tono: f.tono, borrador: "1", lema: "", normativa: "", edicion: "", saga: "", piezas_estado: JSON.stringify(st) };
+        await guardar("libros", l, true);
+        const juntos = {}; sel.forEach(x => { juntos[x.pz] = (juntos[x.pz] ? juntos[x.pz] + "\n\n" : "") + (x.pz === x.sc.titulo ? "" : `## ${x.sc.titulo}\n\n`) + x.sc.texto; });
+        let n = 0; for (const [pz, cont] of Object.entries(juntos)) { b.textContent = `Guardando ${++n} de ${Object.keys(juntos).length}…`;
+          await guardar("textos", { id: uid("t"), libro: l.id, saga: "", nino: "", tipo: pz, clase: "texto", titulo: `${pz} · ${l.titulo}`, contenido: cont.slice(0, 45000), fecha: new Date().toISOString() }, true); }
+        toast("Libro creado con tu borrador"); cerrar(); abrirLibro(l.id);
+      };
+    };
+    pinta();
+  };
+  const cerrar = () => { m.classList.remove("abierto"); m.onclick = null; };
+  paso1();
+}
+function encargoAnalizarBorrador(l) {
+  const p = progreso(l);
+  return `${contextoLibro(l)}
+
+ENCARGO: ANALIZAR MI BORRADOR Y PLANEAR CÓMO TERMINARLO
+Este libro lo empecé yo. Mi borrador está en la Sheet «Libros Infantiles · Maestra», pestaña textos, filas con libro = ${l.id} (clase «texto»).
+Piezas y lo que ya hay: ${p.piezas.map(x => { const tx = textoPieza(l, x); return `${x} (${tx ? palabras(tx.contenido) + " palabras" : "vacía"})`; }).join(" · ")}.
+
+Quiero, en este orden:
+1. Qué funciona bien del borrador (voz, enfoque, ideas) y qué hay que conservar sí o sí.
+2. Qué le falta para ser un libro terminado de este tipo, siguiendo el criterio editorial.
+3. El índice completo propuesto, integrando lo que ya está escrito y marcando qué es nuevo.
+4. Qué piezas añadir, quitar o renombrar en la app, y el número de capítulos.
+5. Un «criterio propio» del libro, listo para pegar en Editar datos, que recoja mi voz y mi estilo para que todo lo nuevo suene como yo.
+6. El orden de trabajo recomendado.
+No reescribas nada todavía: espera mi visto bueno.`;
 }
 function encargoReorganizar(l) {
   const p = progreso(l), ids = ideasDe(l);
@@ -326,7 +456,7 @@ const DONDE = { app: ["En la app", "d-app"], claude: ["En Claude", "d-claude"], 
 const donde = k => `<span class="donde ${DONDE[k][1]}">${DONDE[k][0]}</span>`;
 const ETAPAS = [
   { estado: "Idea", titulo: "Nace la idea", pasos: [
-    ["app", "Pulsa «Tengo una idea», escríbela y elige el tipo de libro. La app crea la ficha con todas sus piezas."],
+    ["app", "Pulsa «Tengo una idea», escríbela y elige el tipo de libro. La app crea la ficha con todas sus piezas. ¿Ya tienes algo escrito? Usa «Continuar un libro empezado»: subes tu Word o pegas el texto y la app lo reparte en piezas."],
     ["claude", "Abre un hilo nuevo para este libro en el proyecto de Claude. Todo lo que escribas de este libro irá a ese hilo."]] },
   { estado: "Escribiendo", titulo: "Escribir las piezas", pasos: [
     ["app", "Abre una pieza y pulsa «Copiar encargo». Lleva ya los datos del libro y su criterio editorial."],
@@ -377,7 +507,8 @@ function queHacerAhora(l, si) {
     Terminado: `<button class="b peq" data-estado="A la venta">Poner a la venta</button><button class="link" data-estado="">Reabrir</button>`,
     "A la venta": `<button class="link" data-estado="Terminado">Retirar de la venta</button>`
   }[si.estado] || "";
-  return `<section class="que-ahora"><div class="que-cab"><p class="eyebrow">${ico("guia")} Qué hacer ahora · ${esc(si.estado)}</p><p class="que-lead">${esc(si.que)}</p></div>
+  const pasoBorr = l.borrador && ["Idea", "Escribiendo"].includes(si.estado) ? `<div class="reorg">${ico("chispa")}<span><b>Este libro viene de tu borrador.</b> Antes de seguir, ${donde("app")} copia el encargo «Analizar mi borrador» → ${donde("claude")} pégalo en un hilo nuevo para este libro: te dirá qué conservar, qué falta y el índice completo, y te dará un criterio con tu voz.</span><p><button class="b peq" id="copiarAnalisis">${ico("copiar")}Copiar encargo «Analizar mi borrador»</button></p></div>` : "";
+  return `<section class="que-ahora">${pasoBorr}<div class="que-cab"><p class="eyebrow">${ico("guia")} Qué hacer ahora · ${esc(si.estado)}</p><p class="que-lead">${esc(si.que)}</p></div>
     ${si.estado === "A la venta" ? "" : pasosHTML(e.pasos)}<p class="que-botones">${botones}<button class="link" data-ir="guia">Ver el camino completo</button></p></section>`;
 }
 
@@ -390,7 +521,7 @@ VISTAS.inicio = () => {
   return `<section class="hero">
     <div><p class="eyebrow">${a && a.foto ? `<img class="avatar-hero" src="${esc(a.foto)}" alt="">` : ""}${saludo()}${nombre ? ", " + esc(nombre) : ""}</p>
     <h1>¿Qué libro vamos a crear hoy?</h1><p class="hero-sub">${frase}</p>
-    <button class="b grande" id="heroIdea">${ico("chispa")}Tengo una idea</button></div>
+    <p class="hero-botones"><button class="b grande" id="heroIdea">${ico("chispa")}Tengo una idea</button><button class="b b2" id="heroBorr">${ico("catalogo")}Continuar un libro empezado</button></p></div>
     <div class="hero-arte">${ARTE_LIBRO}</div></section>
   ${localStorage.getItem(LS + "-bienvenida") ? "" : `<section class="bienvenida">${ico("guia")}<div><b>Esta es tu mesa de trabajo.</b> La app organiza y guarda; Claude escribe y maqueta; ChatGPT ilustra. Mira en un minuto qué se hace en cada sitio.</div><button class="b peq" data-ir="guia">Ver cómo se trabaja</button><button class="link" id="cerrarBienv">Entendido</button></section>`}
   ${enCurso.length ? `<section class="hoy"><h3>Qué toca hoy</h3>${enCurso.map(l => { const si = situacion(l); return `<button class="hoy-item" data-libro="${l.id}"><span class="estado e-${esc(si.estado.replace(/\s/g, "-"))}">${esc(si.estado)}</span><b>${esc(l.titulo)}</b><small>${esc(si.que)}</small></button>`; }).join("")}</section>` : ""}
@@ -406,6 +537,7 @@ VISTAS.inicio = () => {
 };
 VISTAS.inicio_on = () => {
   $("#heroIdea").onclick = abrirIdea;
+  $("#heroBorr").onclick = abrirBorrador;
   const cb = $("#cerrarBienv"); if (cb) cb.onclick = () => { localStorage.setItem(LS + "-bienvenida", "1"); render(); };
   $("#main").querySelectorAll("[data-libro]").forEach(b => b.onclick = () => { LIBRO = b.dataset.libro; TAB = "catalogo"; render(); scrollTo(0, 0); });
   enlazarTarjetas();
@@ -561,6 +693,7 @@ function libroEventos() {
     const ids = [...ideasDe(l), { texto: v, fecha: new Date().toISOString().slice(0, 10), integrada: false }];
     await guardar("libros", { ...l, ideas: JSON.stringify(ids) }); toast("Idea añadida al libro"); render(); };
   $("#main").querySelectorAll("[data-quitar-idea]").forEach(b => b.onclick = async () => { const ids = ideasDe(l); ids.splice(Number(b.dataset.quitarIdea), 1); await guardar("libros", { ...l, ideas: JSON.stringify(ids) }); render(); });
+  const ca = $("#copiarAnalisis"); if (ca) ca.onclick = () => { navigator.clipboard.writeText(encargoAnalizarBorrador(l)); toast("Encargo copiado: pégalo en el hilo de este libro"); };
   const cr = $("#copiarReorg"); if (cr) cr.onclick = () => { navigator.clipboard.writeText(encargoReorganizar(l)); toast("Encargo copiado: pégalo en el hilo de este libro"); };
   const mi = $("#marcarIntegradas"); if (mi) mi.onclick = async () => { await guardar("libros", { ...l, ideas: JSON.stringify(ideasDe(l).map(i => ({ ...i, integrada: true }))) }); render(); };
   const ii = $("#irImagenes"); if (ii) ii.onclick = () => { IMG = { libro: l.id }; ir("imagenes"); };
@@ -630,10 +763,14 @@ CRITERIO EDITORIAL DE ESTE TIPO DE LIBRO: ${t.cierre}${l.criterio ? `\n\nCRITERI
 function promptPieza(l, pieza) {
   const t = TIPOS_LIBRO[l.tipo] || TIPOS_LIBRO.cuento, a = DB.autores.find(x => x.id === l.autor) || {};
   const fn = (PAUTAS_PIEZA.find(([re]) => re.test(pieza)) || [, () => "Escribe esta pieza del libro siguiendo el criterio editorial."])[1];
+  const ya = textoPieza(l, pieza);
   return `${contextoLibro(l)}
 
 PIEZA A ESCRIBIR: ${pieza}
-${fn(l, t, a)}`;
+${fn(l, t, a)}${ya ? `
+
+YA HAY TEXTO DE ESTA PIEZA (${palabras(ya.contenido)} palabras). Continúalo y mejóralo respetando la voz y el estilo del autor; no lo reescribas desde cero salvo que te lo pida. Devuelve la pieza completa:
+«${ya.contenido.slice(0, 8000)}${ya.contenido.length > 8000 ? "…» (sigue en la Sheet, pestaña textos)" : "»"}` : ""}`;
 }
 
 // Ilustración: libro abierto con estrellas e ideas que salen de él
@@ -1027,7 +1164,7 @@ async function instalar() { if (!INSTALAR) return; INSTALAR.prompt(); await INST
 if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 
 // ---------- actualizaciones: nueva versión de la app y datos frescos de la Sheet ----------
-const APP_V = "24"; // súbelo junto con version.json en cada publicación
+const APP_V = "25"; // súbelo junto con version.json en cada publicación
 async function comprobarVersion() {
   try {
     const j = await (await fetch("version.json?t=" + Date.now(), { cache: "no-store" })).json();

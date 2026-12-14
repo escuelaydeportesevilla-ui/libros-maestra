@@ -416,3 +416,14 @@ a.b{background:var(--noche);color:#fff;text-decoration:none;display:inline-flex;
 .reorg{margin-top:14px;background:#f1edfc;border:1px solid #ddd5f7;border-radius:10px;padding:12px 14px;font-size:14px;line-height:1.6}
 .reorg .ico{color:#7c66d6;vertical-align:-3px;margin-right:4px}.reorg p{margin:8px 0 0}
 .peq-nota{font-size:12.5px;margin:-6px 0 12px}
+.cta-2{display:flex;align-items:center;gap:8px;width:100%;margin:8px 0 6px;padding:8px 12px;border-radius:10px;border:1px solid rgba(246,226,168,.35);background:transparent;color:var(--oro-claro);font:inherit;font-size:13px;cursor:pointer}
+.cta-2:hover{background:rgba(246,226,168,.08)}.cta-2 .ico{width:16px;height:16px}
+.hero-botones{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.subir-borrador{display:flex;align-items:center;gap:14px;border:2px dashed #e2d3a8;border-radius:12px;padding:18px;cursor:pointer;background:#fffdf8;margin:10px 0}
+.subir-borrador:hover{border-color:var(--oro)}.subir-borrador .ico{width:30px;height:30px;color:var(--oro)}.subir-borrador small{display:block;color:var(--suave)}
+.borrador{max-width:860px}
+.reparto-textos{display:grid;gap:8px;max-height:340px;overflow:auto;padding-right:4px}
+.rt-fila{display:grid;grid-template-columns:minmax(0,1fr) 220px;gap:12px;align-items:center;background:#fff;border:1px solid var(--linea);border-radius:10px;padding:10px 12px}
+.rt-fila small{display:block;color:var(--suave);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rt-fila>div{min-width:0}.rt-fila select{width:100%;min-width:0}
+@media (max-width:700px){.rt-fila{grid-template-columns:1fr}}
