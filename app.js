@@ -266,6 +266,13 @@ Formato: ${FORMATOS[l.formato] || l.formato}. Estilo de página: ${ESTILOS_PAGIN
 Orden de las piezas: ${piezas.join(" · ")}.
 Piezas con imagen en la app: ${con.length ? con.join(", ") : "ninguna"}.
 
+PDF NAVEGABLE (autoguiado), en los dos PDF:
+- Índice con enlaces: al pulsar cada capítulo, módulo o apartado, salta a su página.
+- Marcadores (panel lateral del lector de PDF) con la misma estructura: partes, módulos y apartados.
+- En cada página, un enlace discreto «↑ Índice» en el encabezado o el pie para volver al índice.
+- Referencias internas clicables («ver Módulo 3», «ver Anexo», «ver Solucionario») y enlaces web activos (BOE, BOJA…).
+- En el de imprenta, los enlaces no deben verse como botones ni cambiar el diseño impreso.
+
 Quiero dos PDF: uno de lectura (comprimido, para la app) y otro de imprenta (interior y cubiertas por separado, según los requisitos de 360imprimir). Sube el de lectura a la carpeta de Drive «Gestor de Libros · PDF» y dame su enlace para pegarlo en la app (Editar datos → Enlace al PDF).`;
 }
 async function quitarImagenPieza(l, pieza) {
@@ -870,7 +877,7 @@ async function instalar() { if (!INSTALAR) return; INSTALAR.prompt(); await INST
 if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 
 // ---------- actualizaciones: nueva versión de la app y datos frescos de la Sheet ----------
-const APP_V = "18"; // súbelo junto con version.json en cada publicación
+const APP_V = "19"; // súbelo junto con version.json en cada publicación
 async function comprobarVersion() {
   try {
     const j = await (await fetch("version.json?t=" + Date.now(), { cache: "no-store" })).json();
@@ -995,8 +1002,9 @@ function abrirLectura(l) {
   else {
     const orden = piezasDeLibro(l);
     const txt = orden.filter(pz => pz !== "Portada" || textoPieza(l, pz)).map(pz => ({ tipo: pz, tx: textoPieza(l, pz), img: pz === "Portada" ? "" : imagenPieza(l, pz) })).filter(x => x.tx || x.img);
-    cuerpo = txt.length ? `<article class="lectura">${portadaImg(l) ? `<img class="lectura-portada" src="${esc(portadaImg(l))}" alt="">` : ""}<h1>${esc(l.titulo)}</h1>${l.lema ? `<p class="lema">${esc(l.lema)}</p>` : ""}
-      ${txt.map(t => `<section><p class="eyebrow">${esc(t.tipo)}</p>${t.img ? `<img class="lectura-img" src="${esc(t.img)}" alt="">` : ""}${t.tx ? parrafos(t.tx.contenido) : ""}</section>`).join("")}</article>`
+    cuerpo = txt.length ? `<article class="lectura" id="top-lectura">${portadaImg(l) ? `<img class="lectura-portada" src="${esc(portadaImg(l))}" alt="">` : ""}<h1>${esc(l.titulo)}</h1>${l.lema ? `<p class="lema">${esc(l.lema)}</p>` : ""}
+      ${txt.length > 2 ? `<nav class="lectura-indice"><p class="eyebrow">Índice</p><ol>${txt.map((t, i) => `<li><a href="#sec-${i}">${esc(t.tipo)}</a></li>`).join("")}</ol></nav>` : ""}
+      ${txt.map((t, i) => `<section id="sec-${i}"><p class="eyebrow">${esc(t.tipo)}${txt.length > 2 ? ` <a class="al-indice" href="#top-lectura">↑ Índice</a>` : ""}</p>${t.img ? `<img class="lectura-img" src="${esc(t.img)}" alt="">` : ""}${t.tx ? parrafos(t.tx.contenido) : ""}</section>`).join("")}</article>`
       : `<div class="lectura vacia">${ico("catalogo")}<h2>Aún no hay nada que leer</h2><p>Este libro todavía no tiene PDF ni textos guardados. Usa «Escribir con Claude» en sus piezas y guarda los resultados: aparecerán aquí en orden. Cuando tengas el PDF final, pega su enlace de Drive en «Editar datos».</p></div>`;
   }
   m.innerHTML = `<header><button class="link" id="cerrarLector">${ico("volver")}Volver</button><b>${esc(l.titulo)}</b>${l.edicion ? `<span class="tag">${esc(l.edicion)}</span>` : ""}${id ? `<a class="link" href="https://drive.google.com/file/d/${id}/view" target="_blank" rel="noopener">Abrir en Drive</a>` : "<span></span>"}</header><div class="lector-cuerpo">${cuerpo}</div>`;

@@ -361,3 +361,9 @@ a.b{background:var(--noche);color:#fff;text-decoration:none;display:inline-flex;
 .reparto-item select{font-size:13px;padding:6px}
 .reparto-pie{text-align:right;position:sticky;bottom:0;background:inherit;padding-top:8px}
 .lote-gpt{background:#f8f0dc;border-left:4px solid var(--oro);border-radius:8px;padding:14px 18px;margin-bottom:16px}.lote-gpt p{margin:0 0 10px}
+.lectura-indice{background:#faf4e6;border-radius:8px;padding:18px 24px;margin:10px 0 20px;font-family:var(--ui);font-size:15px}
+.lectura-indice ol{margin:6px 0 0;padding-left:1.3em;columns:2;column-gap:28px}.lectura-indice li{margin:.25em 0;break-inside:avoid}
+.lectura-indice a{text-decoration:none;color:var(--noche)}.lectura-indice a:hover{color:#8a6a1f;text-decoration:underline}
+.lectura .al-indice{font-size:10px;letter-spacing:.08em;text-decoration:none;margin-left:10px;opacity:.7}
+.lectura section{scroll-margin-top:70px}
+@media (max-width:600px){.lectura-indice ol{columns:1}}
