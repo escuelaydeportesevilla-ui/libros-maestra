@@ -285,7 +285,48 @@ async function textoDeArchivo(f) {
       return niv && txt.trim() ? "#".repeat(Math.min(3, Number(niv))) + " " + txt.trim() : /^(Title|Ttulo|Titulo|Título)$/i.test(st) && txt.trim() ? "# " + txt.trim() : txt;
     }).join("\n").replace(/\n{3,}/g, "\n\n").trim();
   }
+  if (/\.pdf$/i.test(f.name) || f.type === "application/pdf") return await textoDePdf(f);
   return (await f.text()).replace(/\r/g, "").trim();
+}
+// PDF: pdf.js (en lib/pdfjs, se carga solo al subir un PDF). Junta las líneas en párrafos y marca como título lo que va en letra más grande.
+async function textoDePdf(f) {
+  const pdfjs = await import("./lib/pdfjs/pdf.min.js");
+  pdfjs.GlobalWorkerOptions.workerSrc = new URL("lib/pdfjs/pdf.worker.min.js", location.href).href;
+  const doc = await pdfjs.getDocument({ data: new Uint8Array(await f.arrayBuffer()) }).promise;
+  const lineas = [];
+  for (let n = 1; n <= doc.numPages; n++) {
+    const pag = await doc.getPage(n), tc = await pag.getTextContent();
+    let cur = null;
+    for (const it of tc.items) {
+      if (!("str" in it)) continue;
+      const y = it.transform[5], h = Math.abs(it.transform[3]) || it.height || 0;
+      if (cur && Math.abs(cur.y - y) < Math.max(2, h * 0.5)) { cur.t += (cur.t && it.str && !/\s$/.test(cur.t) && !/^\s/.test(it.str) && it.hasEOL === false && (it.transform[4] - cur.x) > h * 0.15 ? " " : "") + it.str; cur.h = Math.max(cur.h, h); cur.x = it.transform[4] + (it.width || 0); }
+      else { if (cur) lineas.push(cur); cur = { y, h, t: it.str, x: it.transform[4] + (it.width || 0), pag: n }; }
+      if (it.hasEOL) { lineas.push(cur); cur = null; }
+    }
+    if (cur) lineas.push(cur);
+    lineas.push({ salto: true });
+  }
+  const reales = lineas.filter(l => !l.salto && l.t.trim());
+  // Quitar cabeceras y pies repetidos (número de página, título corrido)
+  const cuenta = {}; reales.forEach(l => { const k = l.t.trim().replace(/\d+/g, "#"); cuenta[k] = (cuenta[k] || 0) + 1; });
+  const repetida = l => { const k = l.t.trim().replace(/\d+/g, "#"); return (cuenta[k] > Math.max(3, doc.numPages * 0.4) && l.t.trim().length < 80) || /^\s*\d{1,4}\s*$/.test(l.t); };
+  const tamanos = reales.map(l => Math.round(l.h * 10) / 10).sort((a, b) => a - b), normal = tamanos[Math.floor(tamanos.length / 2)] || 10;
+  const out = []; let par = "", prevY = null, prevH = normal;
+  const cerrar = () => { if (par.trim()) out.push(par.trim()); par = ""; };
+  for (const l of lineas) {
+    if (l.salto) { prevY = null; continue; }
+    const t = l.t.replace(/\s+/g, " ").trim(); if (!t || repetida(l)) continue;
+    if (l.h > normal * 1.18 && t.length < 90) { cerrar(); const prev = out[out.length - 1]; if (prev && prev.startsWith("# ") && prev.length + t.length < 90 && prevY !== null && Math.abs(l.h - prevH) < 0.6 && prevY - l.y < l.h * 1.6) out[out.length - 1] = prev + " " + t; else out.push("# " + t); prevY = l.y; prevH = l.h; continue; }
+    const hueco = prevY !== null ? prevY - l.y : 0;
+    if (hueco > prevH * 1.9 || hueco < 0 || /^[•\-–—·]\s|^\d+[.)]\s/.test(t) || (par && /[.!?:»"]$/.test(par) && /^[A-ZÁÉÍÓÚÑ¿¡«—–]/.test(t) && prevY === null)) cerrar();
+    par = par ? (/[a-záéíóúñ]-$/i.test(par) ? par.slice(0, -1) + t : par + " " + t) : t;
+    prevY = l.y; prevH = l.h;
+  }
+  cerrar();
+  const texto = out.join("\n\n").trim();
+  if (texto.replace(/\s/g, "").length < 50) throw new Error("pdf sin texto");
+  return texto;
 }
 const SECCIONES_FIJAS = [[/^(pr[oó]logo|introducci[oó]n|presentaci[oó]n)/i, "Prólogo"], [/^dedicatoria/i, "Dedicatoria"], [/^[ií]ndice/i, "Índice"], [/^(ep[ií]logo|conclusi[oó]n|despedida)/i, "Epílogo"], [/^bibliograf[ií]a|^referencias/i, "Bibliografía básica"], [/^glosario/i, "Glosario"], [/^(sobre el autor|el autor|perfil)/i, "Perfil profesional del autor"], [/^(preguntas para pensar)/i, "Preguntas para pensar"]];
 function trocearBorrador(texto) {
@@ -300,7 +341,13 @@ function trocearBorrador(texto) {
 const NUMS = { uno: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10, once: 11, doce: 12, primero: 1, segundo: 2, tercero: 3 };
 function asignarSecciones(secciones, piezas, tituloLibro) {
   const caps = piezas.filter(p => /^(Capítulo|Módulo|Unidad) \d+$/.test(p)); let k = 0; const usadas = new Set();
+  // Si el borrador numera sus capítulos, los títulos sin número son apartados: van con la pieza anterior.
+  const numerados = secciones.filter(sc => /^(?:capitulo|modulo|unidad|tema|leccion)\s+(\d+|[a-z]+)/.test(norm(sc.titulo))).length >= 2;
+  let anterior = "";
   return secciones.map((sc, i) => {
+    const r = asignar1(sc, i); anterior = r.pz || anterior; return r;
+  });
+  function asignar1(sc, i) {
     if (i === 0 && tituloLibro && sc.titulo === tituloLibro) return { ...sc, pz: "" }; // el título del libro y su entradilla
     const fija = SECCIONES_FIJAS.find(([re]) => re.test(sc.titulo));
     let pz = fija ? (piezas.find(p => p.startsWith(fija[1].split(" ")[0])) || "") : "";
@@ -308,22 +355,23 @@ function asignarSecciones(secciones, piezas, tituloLibro) {
     const mn = !pz && norm(sc.titulo).match(/^(?:capitulo|modulo|unidad|tema|leccion)\s+(\d+|[a-z]+)/);
     const num = mn ? (Number(mn[1]) || NUMS[mn[1]] || 0) : 0;
     if (num && caps[num - 1] && !usadas.has(caps[num - 1])) { pz = caps[num - 1]; k = Math.max(k, num); }
+    if (!pz && !num && numerados && /^(Capítulo|Módulo|Unidad) \d+$/.test(anterior)) return { ...sc, pz: anterior };
     if (!pz) { while (caps[k] && usadas.has(caps[k])) k++; pz = caps[k++] || ""; }
     if (usadas.has(pz)) pz = ""; if (pz) usadas.add(pz);
     return { ...sc, pz };
-  });
+  }
 }
 function abrirBorrador() {
   const m = $("#modal"); let texto = "", nombre = "";
   const paso1 = () => {
     m.innerHTML = `<div class="modal-caja borrador"><button class="cerrar" aria-label="Cerrar">×</button>
       <p class="eyebrow">${ico("catalogo")} Continuar un libro empezado</p><h2>Trae tu borrador</h2>
-      <p class="muted">Sube el archivo (Word .docx, .txt o .md) o pega el texto. La app lo reparte en piezas por sus títulos de capítulo, y después lo terminas con Claude en el hilo del libro. Si lo tienes en Google Docs: Archivo → Descargar → Microsoft Word. Si es un PDF, ábrelo, copia el texto y pégalo aquí.</p>
-      <label class="subir-borrador">${ico("imagenes")}<span><b>Elegir archivo</b><small>.docx · .txt · .md</small></span><input type="file" id="fBorr" accept=".docx,.txt,.md,text/plain" hidden></label>
+      <p class="muted">Sube el archivo (Word .docx, PDF, .txt o .md) o pega el texto. La app lo reparte en piezas por sus títulos de capítulo, y después lo terminas con Claude en el hilo del libro. Si lo tienes en Google Docs: Archivo → Descargar → Microsoft Word. Si es un PDF escaneado (una foto de las páginas) no se puede leer: pega el texto.</p>
+      <label class="subir-borrador">${ico("imagenes")}<span><b>Elegir archivo</b><small>.docx · .pdf · .txt · .md</small></span><input type="file" id="fBorr" accept=".docx,.pdf,.txt,.md,text/plain,application/pdf" hidden></label>
       <p class="paso">o pega el texto</p><textarea id="tBorr" class="idea-txt" placeholder="Pega aquí tu borrador completo…"></textarea>
       <p><button class="b grande" id="sigBorr">Continuar</button></p></div>`;
     m.classList.add("abierto"); m.querySelector(".cerrar").onclick = cerrar; m.onclick = e => { if (e.target === m) cerrar(); };
-    $("#fBorr").onchange = async e => { const f = e.target.files[0]; if (!f) return; try { toast("Leyendo " + f.name + "…"); texto = await textoDeArchivo(f); nombre = f.name.replace(/\.[^.]+$/, ""); paso2(); } catch { toast("No he podido leer ese archivo. Prueba a pegar el texto."); } };
+    $("#fBorr").onchange = async e => { const f = e.target.files[0]; if (!f) return; try { toast("Leyendo " + f.name + "…"); texto = await textoDeArchivo(f); nombre = f.name.replace(/\.[^.]+$/, ""); paso2(); } catch (er) { console.warn(er); toast(/pdf sin texto/.test(er && er.message) ? "Ese PDF no tiene texto (parece escaneado). Pega el texto a mano." : "No he podido leer ese archivo. Prueba a pegar el texto."); } };
     $("#sigBorr").onclick = () => { texto = $("#tBorr").value.trim(); if (texto.length < 50) return toast("Pega el borrador o elige un archivo"); paso2(); };
   };
   const paso2 = () => {
@@ -1164,7 +1212,7 @@ async function instalar() { if (!INSTALAR) return; INSTALAR.prompt(); await INST
 if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 
 // ---------- actualizaciones: nueva versión de la app y datos frescos de la Sheet ----------
-const APP_V = "25"; // súbelo junto con version.json en cada publicación
+const APP_V = "26"; // súbelo junto con version.json en cada publicación
 async function comprobarVersion() {
   try {
     const j = await (await fetch("version.json?t=" + Date.now(), { cache: "no-store" })).json();
