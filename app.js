@@ -239,6 +239,14 @@ function repartirImagenes(l, files) {
     toast(`${elegidas.length} imágenes guardadas`); cerrar();
   };
 }
+async function subirImagenesLibro(l, input) {
+  let fs = [...input.files]; input.value = ""; if (!fs.length) return;
+  const zips = fs.filter(f => /\.zip$/i.test(f.name) || f.type.includes("zip"));
+  if (zips.length) { toast("Abriendo el zip…"); try { for (const z of zips) fs.push(...await imagenesDeZip(z)); } catch (err) { return toast("No he podido abrir el zip"); } }
+  fs = fs.filter(f => !zips.includes(f) && /^image\//.test(f.type));
+  if (!fs.length) return toast("No he encontrado imágenes");
+  repartirImagenes(l, fs);
+}
 // Lee las imágenes de un .zip en el navegador (sin librerías: DecompressionStream)
 async function archivoDeZip(file, ruta) { // devuelve el contenido (texto) de un archivo dentro de un zip (p. ej. word/document.xml de un .docx)
   const buf = new Uint8Array(await file.arrayBuffer()), dv = new DataView(buf.buffer);
@@ -922,12 +930,7 @@ function libroEventos() {
   const ii = $("#irImagenes"); if (ii) ii.onclick = () => { IMG = { libro: l.id }; ir("imagenes"); };
   $("#main").querySelectorAll(".que-ahora [data-ir]").forEach(b => b.onclick = () => ir(b.dataset.ir));
   const em = $("#encMaq"); if (em) em.onclick = () => { navigator.clipboard.writeText(encargoMaquetacion(l)); toast("Encargo copiado: pégalo en el hilo de este libro"); };
-  $("#fileImgs").onchange = async e => { let fs = [...e.target.files]; e.target.value = ""; if (!fs.length) return;
-    const zips = fs.filter(f => /\.zip$/i.test(f.name) || f.type.includes("zip"));
-    if (zips.length) { toast("Abriendo el zip…"); try { for (const z of zips) fs.push(...await imagenesDeZip(z)); } catch (err) { return toast("No he podido abrir el zip"); } }
-    fs = fs.filter(f => !zips.includes(f) && /^image\//.test(f.type));
-    if (!fs.length) return toast("No he encontrado imágenes");
-    repartirImagenes(l, fs); };
+  $("#fileImgs").onchange = e => subirImagenesLibro(l, e.target);
   $("#editar").onclick = () => { editando.libros = l; LIBRO = null; render(); scrollTo(0, 0); };
   $("#borrarL").onclick = async () => { if (!confirm("¿Borrar este libro?")) return; DB.libros = DB.libros.filter(x => x.id !== l.id); guardarLocal(); LIBRO = null; render(); if (API) try { await api({ action: "delete", tabla: "libros", id: l.id }); } catch (e) { estado("Error al borrar", "err"); } };
   $("#main").querySelectorAll("[data-estado]").forEach(b => b.onclick = async () => { const n = { ...l, estado: b.dataset.estado }; if (!n.estado) n.estado = situacion({ ...l, estado: "" }).estado; await guardar("libros", n); render(); });
@@ -1279,23 +1282,35 @@ VISTAS.imagenes = () => {
   const l = libroSel(IMG.libro);
   if (!l) return `<div class="cabecera"><div><p class="eyebrow">Crear</p><h2>Prompts de imágenes</h2></div></div><p class="muted">Crea primero un libro con «Tengo una idea».</p>`;
   const fijosSaga = l.saga ? [...DB.ninos.filter(n => n.saga === l.saga), ...DB.personajes.filter(p => p.saga === l.saga)].filter(p => p.aspecto).map(p => `${p.nombre}: ${p.aspecto}`).join("\n") : "";
+  const gpt = (IMG.ia || "chatgpt") === "chatgpt";
+  const pzs = piezasDeLibro(l), conImg = (IMG.salida ? IMG.salida.map(x => x.titulo) : escenasDeLibro(l).split("\n").map(x => x.split(":")[0].trim())).filter(x => pzs.includes(x)), subidas = conImg.filter(pz => imagenPieza(l, pz)).length;
+  const hecho = [!!IMG.escenasOk || !!IMG.salida, !!IMG.salida, !!IMG.copiado, conImg.length > 0 && subidas === conImg.length];
+  const actual = hecho.findIndex(x => !x) < 0 ? 4 : hecho.findIndex(x => !x);
+  const paso = (n, tit, cuerpo, d) => `<section class="ip-paso${hecho[n] ? " hecho" : ""}${n === actual ? " on" : ""}"><div class="ip-num">${hecho[n] ? "✓" : n + 1}</div><div class="ip-cuerpo"><p class="ip-tit">${tit} ${donde(d)}</p>${cuerpo}</div></section>`;
   return `<div class="cabecera"><div><p class="eyebrow">Crear</p><h2>Prompts de imágenes</h2></div></div>
-  <p class="ayuda">${ico("guia")}<span><b>Cómo va:</b> ${donde("app")} eliges el libro y revisas las escenas (una por línea, en español) → ${donde("gpt")} pegas el mensaje y escribes «sigue» para cada imagen → ${donde("app")} en la ficha del libro, «Subir imágenes o zip». Si no sabes qué escenas poner, «Pedir escenas a Claude» te prepara el encargo.</span></p>
-  <form class="panel" id="g">
-    <div class="row">${selector("libro", "Libro", librosOrden().map(x => [x.id, x.titulo]), l.id)}
-      ${selector("estilo", "Estilo", Object.keys(ESTILOS_IMG).map(k => [k, k]), IMG.estilo || estiloPorDefecto(l))}</div>
-    <div class="row">${selector("ia", "Para qué IA", Object.entries(IAS).map(([k, [n]]) => [k, n]), IMG.ia || "chatgpt")}
-      ${selector("formato", "Formato", [["3:2", "Apaisado 3:2"], ["16:9", "Panorámico 16:9"], ["1:1", "Cuadrado"], ["2:3", "Vertical 2:3 (portada)"]], IMG.formato || "3:2")}</div>
-    ${campo("fijos", "Personajes o elementos que se repiten (uno por línea: «Nombre: cómo es»)", IMG.fijos ?? (l.fijos_img || fijosSaga), "area")}
-    ${campo("ambiente", "Ambiente general del libro", IMG.ambiente ?? ambientePorDefecto(l))}
-    <p class="muted peq-nota">${l.ambiente_img ? `Es tu versión. <button type="button" class="link" id="ambIdea">Volver a sacarlo de la idea del libro</button>` : "Sale de la idea del libro (y de las ideas que le añadas). Si lo cambias, se guarda tu versión."}</p>
+  <section class="guia-barra ip-barra"><div class="guia-cab">🧭 <span>${actual < 4 ? `Paso ${actual + 1} de 4 · ${["Revisa las escenas", "Crea las instrucciones", "Genera las imágenes en ChatGPT", "Sube las imágenes al libro"][actual]}` : "¡Imágenes listas! Todas están en el libro."}</span></div>
+    <div class="guia-prog"><i style="width:${hecho.filter(Boolean).length * 25}%"></i></div></section>
+  <form id="g">
+  ${paso(0, "Revisa las escenas", `<p class="ip-ayuda">Una línea por imagen: «Pieza: qué se ve». Las de abajo son un punto de partida. Para que sean buenas: pulsa <b>«Pedir escenas a Claude»</b>, pégalo en el hilo del libro y <b>sustituye este cuadro</b> por lo que te devuelva.</p>
+    <div class="row">${selector("libro", "Libro", librosOrden().map(x => [x.id, x.titulo]), l.id)}</div>
     ${campo("escenas", "Escenas (una por línea). Para otro estilo en una sola imagen: «Capítulo 3 [esquema]: …»", IMG.escenas ?? escenasDeLibro(l), "area")}
-    <p><button class="b">Crear prompts</button> <button type="button" class="b b2" id="pedirEscenas">${ico("chispa")}Pedir escenas a Claude</button></p>
+    <p class="ip-botones"><button type="button" class="b${hecho[0] ? " b2" : ""}" id="pedirEscenas">${ico("chispa")}Pedir escenas a Claude</button><a class="b b2" href="https://claude.ai/new" target="_blank" rel="noopener">Abrir Claude</a>${hecho[0] ? "" : `<button type="button" class="link" id="escenasOk">Estas escenas ya me valen →</button>`}</p>
+    <details class="ip-ajustes"><summary>Ajustes de las imágenes: estilo ${esc(IMG.estilo || estiloPorDefecto(l))}, ${esc((IAS[IMG.ia || "chatgpt"] || [""])[0])}, personajes y ambiente</summary>
+      <div class="row">${selector("estilo", "Estilo", Object.keys(ESTILOS_IMG).map(k => [k, k]), IMG.estilo || estiloPorDefecto(l))}
+        ${selector("ia", "Para qué IA", Object.entries(IAS).map(([k, [n]]) => [k, n]), IMG.ia || "chatgpt")}
+        ${selector("formato", "Formato", [["3:2", "Apaisado 3:2"], ["16:9", "Panorámico 16:9"], ["1:1", "Cuadrado"], ["2:3", "Vertical 2:3 (portada)"]], IMG.formato || "3:2")}</div>
+      ${campo("fijos", "Personajes o elementos que se repiten (uno por línea: «Nombre: cómo es»)", IMG.fijos ?? (l.fijos_img || fijosSaga), "area")}
+      ${campo("ambiente", "Ambiente general del libro", IMG.ambiente ?? ambientePorDefecto(l))}
+      <p class="muted peq-nota">${l.ambiente_img ? `Es tu versión. <button type="button" class="link" id="ambIdea">Volver a sacarlo de la idea del libro</button>` : "Sale de la idea del libro (y de las ideas que le añadas). Si lo cambias, se guarda tu versión."}</p></details>`, "claude")}
+  ${paso(1, "Crea las instrucciones", `<p class="ip-ayuda">Convierte cada escena en instrucciones para la IA, con el estilo, el ambiente y los personajes. No copia nada todavía. Si cambias las escenas, vuelve a pulsarlo.</p>
+    <p class="ip-botones"><button class="b${hecho[1] ? " b2" : ""}">${IMG.salida ? "Volver a crear" : "Crear prompts"}</button>${IMG.salida ? ` <span class="muted">${IMG.salida.length} imágenes preparadas</span>` : ""}</p>`, "app")}
   </form>
-  ${IMG.salida ? `<div class="panel">${(IMG.ia || "chatgpt") === "chatgpt" ? `<div class="lote-gpt"><p><b>Todo de una vez en ChatGPT.</b> Copia este único mensaje y pégalo en ChatGPT: hará la primera imagen, y para cada siguiente solo tendrás que escribir «sigue». Cada imagen sale con su nombre de archivo (portada.png, modulo_3.png…). Descárgalas con ese nombre y súbelas todas juntas con «Subir imágenes» en la ficha del libro: la app las coloca sola.</p>
-      <p><button class="b grande" id="copiarLote">${ico("copiar")}Copiar mensaje para ChatGPT</button> <a class="b b2" href="https://chatgpt.com/" target="_blank" rel="noopener">Abrir ChatGPT</a></p></div>` : ""}
-    <p><button class="b${(IMG.ia || "chatgpt") === "chatgpt" ? " b2" : ""}" id="copiarT">Copiar todos por separado</button> <button class="b b2" id="guardarT">Guardar en el libro</button></p>
-    ${IMG.salida.map((p, i) => `<div class="prompt"><b>${esc(p.titulo)}</b> <button class="b b2" data-cp="${i}" style="padding:3px 10px;font-size:12px">Copiar</button><pre>${esc(p.texto)}</pre></div>`).join("")}</div>` : ""}`;
+  ${paso(2, gpt ? "Genera las imágenes en ChatGPT" : "Genera las imágenes", !IMG.salida ? `<p class="ip-ayuda">Primero crea las instrucciones (paso 2).</p>` : gpt ? `<p class="ip-ayuda">Copia el mensaje, abre ChatGPT y pégalo en un chat nuevo. Hará la primera imagen; para cada siguiente escribe <b>«sigue»</b>. Descarga cada imagen con el nombre que te indica (portada, capitulo_5…).</p>
+    <p class="ip-botones"><button class="b${hecho[2] ? " b2" : ""} grande" id="copiarLote">${ico("copiar")}Copiar mensaje para ChatGPT</button><a class="b b2" href="https://chatgpt.com/" target="_blank" rel="noopener">Abrir ChatGPT</a></p>
+    <details><summary>Ver o copiar las instrucciones una a una</summary><p><button class="b b2 peq" id="copiarT">Copiar todas por separado</button> <button class="b b2 peq" id="guardarT">Guardar en la Biblioteca</button></p>${IMG.salida.map((p, i) => `<div class="prompt"><b>${esc(p.titulo)}</b> <button class="b b2" data-cp="${i}" style="padding:3px 10px;font-size:12px">Copiar</button><pre>${esc(p.texto)}</pre></div>`).join("")}</details>`
+    : `<p class="ip-ayuda">Copia cada instrucción en tu IA de imágenes y descarga cada imagen con el nombre de su pieza.</p><p class="ip-botones"><button class="b" id="copiarT">Copiar todas</button> <button class="b b2" id="guardarT">Guardar en la Biblioteca</button></p>${IMG.salida.map((p, i) => `<div class="prompt"><b>${esc(p.titulo)}</b> <button class="b b2" data-cp="${i}" style="padding:3px 10px;font-size:12px">Copiar</button><pre>${esc(p.texto)}</pre></div>`).join("")}`, "gpt")}
+  ${paso(3, "Sube las imágenes al libro", `<p class="ip-ayuda">Elige todas las imágenes descargadas a la vez (o un zip). La app pone cada una en su pieza por su nombre y te deja revisarlo antes de guardar.</p>
+    <p class="ip-botones"><button class="b${hecho[3] ? " b2" : ""}" id="imgSubir">${ico("imagenes")}Subir imágenes o zip</button><input type="file" id="imgFile" accept="image/*,.zip,application/zip" multiple hidden> <span class="muted">${subidas} de ${conImg.length} ya en el libro</span></p>`, "app")}`;
 };
 VISTAS.imagenes_on = () => {
   const f = $("#g"); if (!f) return;
@@ -1303,6 +1318,10 @@ VISTAS.imagenes_on = () => {
   $("[name=libro]").onchange = e => { IMG = { libro: e.target.value }; render(); };
   $("[name=escenas]").style.minHeight = "240px";
   const ai = $("#ambIdea"); if (ai) ai.onclick = async () => { const lb = libroSel(IMG.libro); await guardar("libros", { ...lb, ambiente_img: "" }, true); delete IMG.ambiente; render(); };
+  const eo = $("#escenasOk"); if (eo) eo.onclick = () => { guardaForm(); IMG.escenasOk = true; render(); };
+  $("[name=escenas]").addEventListener("change", () => { guardaForm(); if (!IMG.escenasOk) { IMG.escenasOk = true; render(); } });
+  $("#imgSubir").onclick = () => $("#imgFile").click();
+  $("#imgFile").onchange = e => subirImagenesLibro(libroSel(IMG.libro), e.target);
   $("#pedirEscenas").onclick = () => { guardaForm(); const l = libroSel(IMG.libro);
     navigator.clipboard.writeText(`${contextoLibro(l)}\n\nENCARGO: Propón las ilustraciones del libro: portada, contraportada, una por cada capítulo o módulo y 3 extras. Una por línea, con el formato «Pieza: descripción visual concreta de la escena» (quién aparece, qué hace, dónde, momento del día), en español y sin texto dentro de la imagen.${IMG.ambiente ? "\nAmbiente general: " + IMG.ambiente : ""}`);
     toast("Encargo copiado: pega en «Escenas» lo que te devuelva Claude"); };
@@ -1327,8 +1346,8 @@ VISTAS.imagenes_on = () => {
   };
   if (IMG.salida) {
     const todo = () => IMG.salida.map(p => `## ${p.titulo}\n${p.texto}`).join("\n\n");
-    $("#copiarT").onclick = () => { navigator.clipboard.writeText(todo()); toast("Copiados"); };
-    const cl = $("#copiarLote"); if (cl) cl.onclick = () => { navigator.clipboard.writeText(loteChatGPT(libroSel(IMG.libro))); toast("Mensaje copiado: pégalo en ChatGPT"); };
+    $("#copiarT").onclick = () => { navigator.clipboard.writeText(todo()); toast("Copiados"); if (!IMG.copiado) { IMG.copiado = true; render(); } };
+    const cl = $("#copiarLote"); if (cl) cl.onclick = () => { navigator.clipboard.writeText(loteChatGPT(libroSel(IMG.libro))); toast("Mensaje copiado: pégalo en ChatGPT y escribe «sigue» para cada imagen"); if (!IMG.copiado) { IMG.copiado = true; render(); } };
     $("#main").querySelectorAll("[data-cp]").forEach(b => b.onclick = () => { navigator.clipboard.writeText(IMG.salida[b.dataset.cp].texto); toast("Copiado"); });
     $("#guardarT").onclick = async () => { const l = libroSel(IMG.libro);
       await guardar("textos", { id: uid("t"), libro: l.id, saga: l.saga || "", nino: "", tipo: "Prompts de imágenes", clase: "prompt", titulo: `Imágenes · ${l.titulo} · ${IMG.estilo}`, contenido: todo(), fecha: new Date().toISOString() }); };
@@ -1387,7 +1406,7 @@ async function instalar() { if (!INSTALAR) return; INSTALAR.prompt(); await INST
 if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 
 // ---------- actualizaciones: nueva versión de la app y datos frescos de la Sheet ----------
-const APP_V = "28"; // súbelo junto con version.json en cada publicación
+const APP_V = "29"; // súbelo junto con version.json en cada publicación
 async function comprobarVersion() {
   try {
     const j = await (await fetch("version.json?t=" + Date.now(), { cache: "no-store" })).json();

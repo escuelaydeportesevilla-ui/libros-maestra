@@ -451,3 +451,17 @@ textarea.guia-campo{min-height:110px}
 .guia-pill{position:fixed;right:18px;bottom:18px;z-index:40;border:0;border-radius:999px;padding:10px 16px;background:var(--noche);color:var(--oro-claro);font:600 14px/1 var(--ui);box-shadow:0 8px 22px rgba(0,0,0,.25);cursor:pointer}
 .pe-guia{margin:4px 0 10px;padding:8px 12px;border-radius:10px;background:#fff6e0;border:1px solid #ecd9a6;font-size:14px;line-height:1.45}
 @media (max-width:700px){.guia-acc .b{flex:1 1 100%}.guia-barra{padding:12px}}
+/* Prompts de imágenes guiado */
+.ip-barra{margin-top:0}
+.ip-paso{display:flex;gap:16px;background:#fff;border:1px solid var(--linea);border-radius:16px;padding:18px 20px;margin:0 0 14px;opacity:.6;transition:opacity .2s}
+.ip-paso.on{opacity:1;border:2px solid var(--oro);box-shadow:0 8px 24px rgba(28,24,56,.10)}
+.ip-paso.hecho{opacity:.9}
+.ip-num{flex:0 0 36px;height:36px;border-radius:50%;display:grid;place-items:center;background:#efe8d6;color:var(--noche);font-weight:700}
+.ip-paso.on .ip-num{background:var(--noche);color:var(--oro-claro)}
+.ip-paso.hecho .ip-num{background:#3f8f5a;color:#fff}
+.ip-cuerpo{flex:1;min-width:0}
+.ip-tit{font-family:var(--titulo);font-size:19px;color:var(--noche);margin:4px 0 6px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.ip-ayuda{margin:0 0 12px;line-height:1.55}
+.ip-botones{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0 0}
+.ip-ajustes{margin-top:12px}.ip-ajustes summary{cursor:pointer;color:var(--suave)}
+@media (max-width:700px){.ip-paso{padding:14px;gap:10px}.ip-num{flex-basis:30px;height:30px}}
