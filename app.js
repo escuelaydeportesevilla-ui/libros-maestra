@@ -407,7 +407,8 @@ function abrirIdea(tipoIni) {
       <textarea name="sinopsis" class="idea-txt" placeholder="Por ejemplo: un manual para monitores de campamento con casos reales de convivencia…" required></textarea>
       <p class="paso">¿Qué tipo de libro será?</p>
       <div class="tipos">${Object.entries(TIPOS_LIBRO).map(([k, t]) => `<button type="button" class="tipo t-${k}${k === tipo ? " on" : ""}" data-t="${k}"><b>${esc(t.nombre)}</b><span>${esc(t.destinatario)}</span><small>${esc(FORMATOS[t.formato])}</small></button>`).join("")}</div>
-      <div class="row">${campo("titulo", "Título provisional (opcional)", "")}${campo("destinatario", "¿Para quién?", TIPOS_LIBRO[tipo].destinatario)}</div>
+      <p class="propuesta" id="propuesta" hidden></p>
+      <div class="row">${campo("titulo", "Título provisional (opcional)", "")}${campo("destinatario", "¿Para quién?", TIPOS_LIBRO[tipo].destinatario)}${selector("tono", "Tono", Object.entries(TONOS).map(([k, v]) => [k, v.split(":")[0]]), TIPOS_LIBRO[tipo].tono)}</div>
       <button class="b grande">${ico("chispa")}Convertir en libro</button>
     </form></div>`;
   m.classList.add("abierto");
@@ -415,18 +416,30 @@ function abrirIdea(tipoIni) {
   m.querySelector(".cerrar").onclick = cerrar;
   m.onclick = e => { if (e.target === m) cerrar(); };
   m.querySelectorAll("[data-t]").forEach(b => b.onclick = () => {
-    tipo = b.dataset.t; m.querySelectorAll("[data-t]").forEach(x => x.classList.toggle("on", x === b));
-    m.querySelector("[name=destinatario]").value = TIPOS_LIBRO[tipo].destinatario; sugerir();
+    elegidoAMano = true; ponerTipo(b.dataset.t);
   });
+  let elegidoAMano = typeof tipoIni === "string";
+  function ponerTipo(k) {
+    tipo = k; m.querySelectorAll("[data-t]").forEach(x => x.classList.toggle("on", x.dataset.t === k));
+    m.querySelector("[name=destinatario]").value = TIPOS_LIBRO[k].destinatario; m.querySelector("[name=tono]").value = TIPOS_LIBRO[k].tono || "cercano"; sugerir();
+  }
+  const proponer = () => {
+    const pr = proponerTipo(m.querySelector("textarea").value), box = $("#propuesta");
+    if (!pr) { box.hidden = true; return; }
+    box.hidden = false;
+    box.innerHTML = `${ico("chispa")}<span>Te propongo <b>${esc(TIPOS_LIBRO[pr.tipo].nombre)}</b>, porque ${esc(pr.motivo)}.</span>${pr.tipo !== tipo ? `<button type="button" class="link" id="usarProp">Usar este tipo</button>` : `<span class="ok">✓ Seleccionado</span>`}`;
+    const u = $("#usarProp"); if (u) u.onclick = () => { ponerTipo(pr.tipo); proponer(); };
+    if (!elegidoAMano && pr.tipo !== tipo) { ponerTipo(pr.tipo); proponer(); }
+  };
   const sugerir = () => { const v = m.querySelector("textarea").value; m.querySelector("[name=titulo]").placeholder = v.trim() ? "Si lo dejas vacío: " + tituloDesdeIdea(v, tipo) : "Si lo dejas vacío, lo saco de la idea"; };
-  m.querySelector("textarea").addEventListener("input", sugerir); sugerir();
+  let tProp; m.querySelector("textarea").addEventListener("input", () => { sugerir(); clearTimeout(tProp); tProp = setTimeout(proponer, 500); }); sugerir();
   setTimeout(() => m.querySelector("textarea").focus(), 50);
   $("#fIdea").onsubmit = async e => {
     e.preventDefault();
     const f = leer(e.target), t = TIPOS_LIBRO[tipo];
     const auto = !f.titulo.trim();
     const titulo = auto ? tituloDesdeIdea(f.sinopsis, tipo) : f.titulo.trim();
-    const l = { id: uid("l"), titulo, titulo_auto: auto ? "1" : "", tipo, estado: "Idea", destinatario: f.destinatario, formato: t.formato, estilo: t.estilo, capitulos: t.capitulos, autor: (DB.autores[0] || {}).id || "", sinopsis: f.sinopsis, lema: "", normativa: "", edicion: "", saga: "", piezas_estado: "" };
+    const l = { id: uid("l"), titulo, titulo_auto: auto ? "1" : "", tipo, estado: "Idea", destinatario: f.destinatario, formato: t.formato, estilo: t.estilo, capitulos: t.capitulos, autor: (DB.autores[0] || {}).id || "", sinopsis: f.sinopsis, tono: f.tono, lema: "", normativa: "", edicion: "", saga: "", piezas_estado: "" };
     cerrar(); await guardar("libros", l); abrirLibro(l.id);
   };
 }
@@ -457,7 +470,7 @@ function formLibro(l) {
   <div class="cabecera"><div><p class="eyebrow">Editar</p><h2>${esc(l.titulo || "Libro")}</h2></div></div>
   <form id="f" class="panel">
     <div class="row">${campo("titulo", "Título", l.titulo)}${selector("tipo", "Tipo de libro", tipoOpts(), l.tipo || "cuento")}</div>
-    <div class="row">${campo("destinatario", "Destinatario", l.destinatario || t.destinatario)}${selector("formato", "Formato de página", Object.entries(FORMATOS), l.formato || t.formato)}${selector("estilo", "Estilo de página", [["infantil", "Infantil ilustrado"], ["lectura", "Lectura"], ["tecnico", "Técnico"]], l.estilo || t.estilo)}</div>
+    <div class="row">${campo("destinatario", "Destinatario", l.destinatario || t.destinatario)}${selector("formato", "Formato de página", Object.entries(FORMATOS), l.formato || t.formato)}${selector("estilo", "Estilo de página", [["infantil", "Infantil ilustrado"], ["lectura", "Lectura"], ["tecnico", "Técnico"]], l.estilo || t.estilo)}${selector("tono", "Tono", Object.entries(TONOS).map(([k, v]) => [k, v.split(":")[0]]), l.tono || t.tono || "cercano")}</div>
     <div class="row">${campo("capitulos", "Capítulos o módulos", l.capitulos || t.capitulos, "number")}${selector("saga", "Saga (cuentos)", [["", "—"], ...sagaOpts()], l.saga)}${selector("autor", "Autor", [["", "—"], ...DB.autores.map(a => [a.id, a.nombre])], l.autor || (DB.autores[0] || {}).id)}</div>
     <div class="row">${campo("lema", "Subtítulo o lema", l.lema)}${campo("edicion", "Edición (familiar, comercial, versión…)", l.edicion)}</div>
     ${campo("sinopsis", "Sinopsis o idea", l.sinopsis, "area")}
@@ -575,6 +588,7 @@ LIBRO: «${l.titulo}»${l.lema ? ` — ${l.lema}` : ""}${l.titulo_auto ? " (tít
 Tipo: ${t.nombre}
 Destinatario: ${l.destinatario}
 Estilo de página: ${ESTILOS_PAGINA[l.estilo] || l.estilo}
+Tono de escritura: ${TONOS[l.tono || t.tono] || TONOS.cercano}
 Extensión prevista: ${l.capitulos || t.capitulos} capítulos o módulos
 Idea o sinopsis: ${l.sinopsis || "(sin sinopsis aún)"}
 ${s ? `Saga: ${s.titulo}. Mensaje: ${s.mensaje}. Trama común: ${s.trama}\n` : ""}${l.normativa ? `Normativa de referencia indicada por el autor:\n${l.normativa}\n` : ""}${a.nombre ? `Autor: ${a.nombre}${a.titulacion ? ", " + a.titulacion : ""}${a.experiencia ? ". Experiencia: " + a.experiencia : ""}\n` : ""}
@@ -943,7 +957,7 @@ async function instalar() { if (!INSTALAR) return; INSTALAR.prompt(); await INST
 if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 
 // ---------- actualizaciones: nueva versión de la app y datos frescos de la Sheet ----------
-const APP_V = "20"; // súbelo junto con version.json en cada publicación
+const APP_V = "21"; // súbelo junto con version.json en cada publicación
 async function comprobarVersion() {
   try {
     const j = await (await fetch("version.json?t=" + Date.now(), { cache: "no-store" })).json();
@@ -1096,8 +1110,9 @@ function tituloDesdeIdea(idea, tipo) {
   if (!tema) { const m = frase.match(/\b(?:sobre|acerca de|de cómo|para aprender a)\s+(.+)/i); if (m) tema = m[1]; }
   // 3) Si no, la frase sin los arranques típicos («quiero hacer un libro de…»)
   if (!tema) tema = frase.replace(/^(?:(?:vamos a|quiero|queremos|me gustaría|nos gustaría|voy a|hay que)\s+)?(?:(?:hacer|crear|escribir|elaborar|preparar|diseñar)\s+)?(?:(?:un|una|unos|unas|el|la|los|las|nuestro|nuestros|mi|mis)\s+)?(?:(?:propio|propios)\s+)?(?:(?:libro|libros|cuento|cuentos|manual|manuales|guía|guías|novela)\s+)?(?:(?:de|del|sobre|para)\s+)?/i, "");
-  const vacias = /^(que|a|al|con|su|sus|de|del|el|la|los|las|un|una|y|e|o|en|para|por|se)$/i;
-  let pal = tema.replace(/[.,;:!?].*$/, "").trim().split(" ").slice(0, 9);
+  const vacias = /^(que|a|al|con|su|sus|de|del|el|la|los|las|un|una|y|e|o|en|para|por|se|incluso|nivel)$/i;
+  tema = tema.replace(/[.,;:!?(].*$/, "").replace(/\s+(?:e incluso|incluso|y también|así como|porque|debido|ya que|por la|por el|por lo)\b.*$/i, "");
+  let pal = tema.trim().split(" ").slice(0, 8);
   while (pal.length > 1 && vacias.test(pal[pal.length - 1])) pal.pop();
   tema = pal.join(" ");
   const esPropio = /^[A-ZÁÉÍÓÚÑ]/.test(tema) && propios.length >= 0 && tema.split(" ").filter(w => /^[A-ZÁÉÍÓÚÑ]/.test(w)).length > 1;
@@ -1107,6 +1122,7 @@ function tituloDesdeIdea(idea, tipo) {
   if (tipo === "formacion") titulo = esPropio ? `Manual del curso de ${t}` : `Manual de ${t}`;
   else if (tipo === "universitario") titulo = `Manual de ${t}`;
   else if (tipo === "familias") titulo = `${cap(t)}: guía para familias`;
+  else if (tipo === "profesional") titulo = /^(recomendaciones|consejos|guía|claves|manual)\b/i.test(t) ? cap(t) : `${cap(t)}: guía práctica`;
   else titulo = cap(t);
   return titulo.length > 70 ? titulo.slice(0, 70).replace(/\s\S*$/, "") + "…" : titulo;
 }

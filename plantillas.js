@@ -14,11 +14,20 @@ window.ESTILOS_PAGINA = {
   "tecnico": "Técnico: índice numerado, títulos jerarquizados, tablas, recuadros y fichas"
 };
 
+// Tono de escritura (se elige al crear el libro; cada tipo trae uno por defecto)
+window.TONOS = {
+  humor: "Coloquial y con humor: cercano, con anécdotas y guiños, sin perder el rigor",
+  cercano: "Cercano y divulgativo: claro, práctico, con ejemplos cotidianos",
+  tecnico: "Técnico y riguroso: preciso, ordenado, con referencias",
+  infantil: "Infantil y tierno: frases sencillas, ritmo, humor suave",
+  aventura: "Juvenil y aventurero: ágil, con tensión y emoción"
+};
+
 window.ESTADOS = ["Idea", "Escribiendo", "Ilustrando", "Maquetando", "Revisión", "Terminado", "A la venta"];
 
 window.TIPOS_LIBRO = {
   cuento: {
-    nombre: "Cuento ilustrado",
+    nombre: "Cuento ilustrado", tono: "infantil",
     destinatario: "Niños y niñas de 5 a 8 años",
     formato: "A5", estilo: "infantil", capitulos: 12,
     cierre: "Cada capítulo termina con una reflexión breve del personaje guía que invita a pensar, sin moralina ni dar la respuesta. Al final del libro, «Preguntas para pensar», cada una con una nota del personaje sabio que ofrece otra forma de verlo.",
@@ -27,7 +36,7 @@ window.TIPOS_LIBRO = {
       "Preguntas para pensar", "Perfil profesional del autor", "Prompts de imágenes"]
   },
   juvenil: {
-    nombre: "Novela juvenil",
+    nombre: "Novela juvenil", tono: "aventura",
     destinatario: "Chicos y chicas de 9 a 16 años",
     formato: "A5", estilo: "lectura", capitulos: 12,
     cierre: "Cada capítulo termina con una reflexión del personaje guía que incita a pensar. Al final, «Preguntas para pensar» con notas del personaje sabio adaptadas a la edad.",
@@ -36,7 +45,7 @@ window.TIPOS_LIBRO = {
       "Preguntas para pensar", "Perfil profesional del autor", "Prompts de imágenes"]
   },
   familias: {
-    nombre: "Guía para familias",
+    nombre: "Guía para familias", tono: "cercano",
     destinatario: "Padres y madres",
     formato: "170x240", estilo: "lectura", capitulos: 8,
     cierre: "Cada capítulo termina con un consejo práctico para casa, cercano y concreto. Sin entrar en psicología aplicada ni en diagnósticos.",
@@ -45,7 +54,7 @@ window.TIPOS_LIBRO = {
       "Actividades en familia", "Marco normativo básico", "Bibliografía básica", "Perfil profesional del autor"]
   },
   universitario: {
-    nombre: "Manual universitario",
+    nombre: "Manual universitario", tono: "tecnico",
     destinatario: "Estudiantes universitarios",
     formato: "170x240", estilo: "tecnico", capitulos: 10,
     cierre: "Cada unidad incluye objetivos al principio, un resumen al final y casos prácticos cuando encajen con el contenido.",
@@ -54,7 +63,7 @@ window.TIPOS_LIBRO = {
       "Glosario", "Bibliografía básica", "Perfil profesional del autor"]
   },
   formacion: {
-    nombre: "Manual de curso de formación",
+    nombre: "Manual de curso de formación", tono: "tecnico",
     destinatario: "Alumnado de cursos de formación (monitor, coordinador de tiempo libre…)",
     formato: "A4", estilo: "tecnico", capitulos: 8,
     cierre: "El índice parte de los módulos obligatorios que marque la normativa aplicable. Cada módulo incluye casos prácticos cuando encajen, actividades y una autoevaluación: libro de contenidos y, a la vez, manual de uso.",
@@ -62,7 +71,43 @@ window.TIPOS_LIBRO = {
       "Marco normativo y módulos obligatorios",
       { nombre: "Módulos con casos prácticos, actividades y autoevaluación", capitulos: true },
       "Glosario", "Bibliografía básica", "Solucionario", "Anexo de fichas en blanco", "Perfil profesional del autor"]
+  },
+  profesional: {
+    nombre: "Guía práctica para profesionales", tono: "humor",
+    destinatario: "Entrenadores, monitores y docentes",
+    formato: "170x240", estilo: "lectura", capitulos: 10,
+    cierre: "Libro de recomendaciones para quien trabaja con niños y jóvenes. Cada capítulo combina situaciones reales (con humor cuando encaje), recomendaciones prácticas bien marcadas y un apartado «En la práctica» con ejercicios, juegos o pautas listas para usar. Termina con «Para llevar»: 3-5 ideas clave. Rigor sin tecnicismos; sin entrar en psicología aplicada ni diagnósticos.",
+    piezas: ["Portada", "Contraportada", "Página de copyright", "Prólogo para el lector", "Índice",
+      { nombre: "Capítulos con situaciones, recomendaciones y «Para llevar»", capitulos: true },
+      "Recursos prácticos (fichas, juegos y sesiones tipo)", "Bibliografía básica", "Perfil profesional del autor"]
+  },
+  abierto: {
+    nombre: "Libro a medida", tono: "cercano",
+    destinatario: "El que tú indiques",
+    formato: "170x240", estilo: "lectura", capitulos: 8,
+    cierre: "Libro con estructura libre: sigue la idea, el destinatario y el tono que marca el autor. Cada capítulo cierra con una idea o reflexión que se quede en el lector.",
+    piezas: ["Portada", "Contraportada", "Página de copyright", "Prólogo", "Índice",
+      { nombre: "Capítulos", capitulos: true },
+      "Epílogo", "Perfil profesional del autor"]
   }
+};
+
+// Propone el tipo de libro a partir del texto de la idea
+window.proponerTipo = function (idea) {
+  const t = String(idea || "").toLowerCase();
+  if (t.trim().length < 15) return null;
+  const pts = { cuento: 0, juvenil: 0, familias: 0, universitario: 0, formacion: 0, profesional: 0 }, por = {};
+  const suma = (k, n, re, motivo) => { const m = t.match(re); if (m) { pts[k] += n * m.length; por[k] = por[k] || motivo; } };
+  suma("profesional", 6, /para (los |las )?(entrenador|monitor|docente|profesor|maestr|educador|técnic|coordinador)\w*/g, "va dirigido a entrenadores, monitores o docentes");
+  suma("profesional", 2, /\b(entrenador|entrenadora|entrenadores|monitores|docentes|profesorado|club|equipo|recomendaciones|consejos)\b/g, "habla de recomendaciones para profesionales");
+  suma("familias", 4, /para (los |las )?(padres|madres|familias|progenitores)/g, "va dirigido a las familias");
+  suma("familias", 1, /\b(padres|madres|familias|hijos|hijas|progenitores)\b/g, "habla de familias");
+  suma("formacion", 4, /\b(curso|cursos|módulos?|certificado|titulación|oficial|oficiales|formación reglada|junta de)\b/g, "habla de un curso oficial o de formación");
+  suma("universitario", 5, /\b(universidad|universitari\w*|grado|asignatura|máster)\b/g, "habla de estudios universitarios");
+  suma("cuento", 4, /\b(cuento|cuentos|ilustrado|álbum)\b/g, "es un cuento");
+  suma("juvenil", 4, /\b(novela|aventura|aventuras|adolescentes|saga)\b/g, "es una historia para jóvenes");
+  const [k, n] = Object.entries(pts).sort((a, b) => b[1] - a[1])[0];
+  return n >= 4 ? { tipo: k, motivo: por[k] } : { tipo: "abierto", motivo: "no encaja claramente en ningún tipo: estructura libre" };
 };
 
 // Devuelve la lista de piezas de un libro: las de su plantilla, con los capítulos desplegados.

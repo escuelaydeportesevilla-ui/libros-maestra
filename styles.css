@@ -403,3 +403,8 @@ a.b{background:var(--noche);color:#fff;text-decoration:none;display:inline-flex;
 .hoy-item .estado{grid-row:span 2;align-self:center}
 .hoy-item small{color:var(--suave);font-size:13px}
 @media (max-width:900px){.tres-donde{grid-template-columns:1fr}.pasos-guia li{grid-template-columns:1fr;gap:4px}}
+.t-profesional{--c1:#b4532a;--c2:#e0a03c}
+.t-abierto{--c1:#5b5f6e;--c2:#9aa0b4}
+.propuesta{display:flex;flex-wrap:wrap;align-items:center;gap:8px;background:#fbf6ea;border:1px solid #efe2c2;border-radius:10px;padding:10px 14px;font-size:14px;margin:10px 0}
+.propuesta .ico{color:var(--oro)}.propuesta .ok{color:#1f6a3d;font-weight:600;font-size:13px}
+.propuesta{flex-wrap:nowrap}.propuesta>span:not(.ok){flex:1}
