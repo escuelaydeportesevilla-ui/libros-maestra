@@ -312,12 +312,17 @@ async function textoDePdf(f) {
   const cuenta = {}; reales.forEach(l => { const k = l.t.trim().replace(/\d+/g, "#"); cuenta[k] = (cuenta[k] || 0) + 1; });
   const repetida = l => { const k = l.t.trim().replace(/\d+/g, "#"); return (cuenta[k] > Math.max(3, doc.numPages * 0.4) && l.t.trim().length < 80) || /^\s*\d{1,4}\s*$/.test(l.t); };
   const tamanos = reales.map(l => Math.round(l.h * 10) / 10).sort((a, b) => a - b), normal = tamanos[Math.floor(tamanos.length / 2)] || 10;
+  // Cada tamaño de letra de título es un nivel (# el más grande, ## el siguiente…): así se distinguen capítulos, apartados e índice.
+  const tamTit = [...new Set(reales.filter(l => l.h > normal * 1.18 && !repetida(l)).map(l => Math.round(l.h)))].sort((a, b) => b - a);
+  const nivelDe = h => Math.min(6, tamTit.indexOf(Math.round(h)) + 1 || 6);
   const out = []; let par = "", prevY = null, prevH = normal;
   const cerrar = () => { if (par.trim()) out.push(par.trim()); par = ""; };
   for (const l of lineas) {
     if (l.salto) { prevY = null; continue; }
     const t = l.t.replace(/\s+/g, " ").trim(); if (!t || repetida(l)) continue;
-    if (l.h > normal * 1.18 && t.length < 90) { cerrar(); const prev = out[out.length - 1]; if (prev && prev.startsWith("# ") && prev.length + t.length < 90 && prevY !== null && Math.abs(l.h - prevH) < 0.6 && prevY - l.y < l.h * 1.6) out[out.length - 1] = prev + " " + t; else out.push("# " + t); prevY = l.y; prevH = l.h; continue; }
+    if (l.h > normal * 1.18 && t.length < 120) { cerrar(); const prev = out[out.length - 1], nv = nivelDe(l.h);
+      const sigue = prev && /^#+ /.test(prev) && prevY !== null && Math.abs(l.h - prevH) < 0.6 && prevY - l.y < l.h * 1.7 && prev.length + t.length < 160 && (/^[a-záéíóúñ(]/.test(t) || (/[A-ZÁÉÍÓÚÑ]{3}/.test(prev) && t === t.toUpperCase() && /[A-ZÁÉÍÓÚÑ]/.test(t)));
+      if (sigue) out[out.length - 1] = prev + " " + t; else out.push("#".repeat(nv) + " " + t); prevY = l.y; prevH = l.h; continue; }
     const hueco = prevY !== null ? prevY - l.y : 0;
     if (hueco > prevH * 1.9 || hueco < 0 || /^[•\-–—·]\s|^\d+[.)]\s/.test(t) || (par && /[.!?:»"]$/.test(par) && /^[A-ZÁÉÍÓÚÑ¿¡«—–]/.test(t) && prevY === null)) cerrar();
     par = par ? (/[a-záéíóúñ]-$/i.test(par) ? par.slice(0, -1) + t : par + " " + t) : t;
@@ -328,15 +333,80 @@ async function textoDePdf(f) {
   if (texto.replace(/\s/g, "").length < 50) throw new Error("pdf sin texto");
   return texto;
 }
-const SECCIONES_FIJAS = [[/^(pr[oó]logo|introducci[oó]n|presentaci[oó]n)/i, "Prólogo"], [/^dedicatoria/i, "Dedicatoria"], [/^[ií]ndice/i, "Índice"], [/^(ep[ií]logo|conclusi[oó]n|despedida)/i, "Epílogo"], [/^bibliograf[ií]a|^referencias/i, "Bibliografía básica"], [/^glosario/i, "Glosario"], [/^(sobre el autor|el autor|perfil)/i, "Perfil profesional del autor"], [/^(preguntas para pensar)/i, "Preguntas para pensar"]];
+const SECCIONES_FIJAS = [[/^(pr[oó]logo|introducci[oó]n|presentaci[oó]n)/i, "Prólogo"], [/^dedicatoria/i, "Dedicatoria"], [/^[ií]ndice/i, "Índice"], [/^(ep[ií]logo|conclusi[oó]n|despedida)/i, "Epílogo"], [/^bibliograf[ií]a|^referencias/i, "Bibliografía básica"], [/^glosario/i, "Glosario"], [/^(sobre el autor|el autor|perfil)/i, "Perfil profesional del autor"], [/^anexos?\b/i, "Anexos"], [/^solucionario/i, "Solucionario"], [/^(preguntas para pensar)/i, "Preguntas para pensar"]];
+const limpiaTit = t => t.replace(/^#+\s*/, "").replace(/[\u200b\u200c\u200d\ufeff]/g, "").replace(/^[^\p{L}\p{N}¿¡«"“(]+/u, "").trim();
+// Trocea el borrador en partes. Si los capítulos van numerados («Capítulo 3», «3. Título»), corta solo por ellos y por las secciones fijas
+// (prólogo, índice, anexos…); el resto de títulos quedan como apartados dentro. Descarta el índice (entradas sin texto debajo).
 function trocearBorrador(texto) {
-  const lineas = texto.split("\n"), secciones = [];
-  const esCab = x => { const t = x.trim(); if (!t || t.length > 90) return false;
-    return /^#{1,3}\s+\S/.test(t) || /^(cap[ií]tulo|m[oó]dulo|unidad|tema|lecci[oó]n)\s+([\divxlc]+|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce)\b/i.test(t) || SECCIONES_FIJAS.some(([re]) => re.test(t.replace(/^#+\s*/, ""))) || (/^\d{1,2}[.)]\s+[A-ZÁÉÍÓÚÑ¿¡]/.test(t) && !/[.;:]$/.test(t)); };
-  let actual = { titulo: "Inicio del borrador", lineas: [] };
-  for (const x of lineas) { if (esCab(x)) { if (actual.lineas.join("").trim() || actual.titulo !== "Inicio del borrador") secciones.push(actual); actual = { titulo: x.trim().replace(/^#+\s*/, ""), lineas: [] }; } else actual.lineas.push(x); }
-  secciones.push(actual);
-  return secciones.map(sc => ({ titulo: sc.titulo, texto: sc.lineas.join("\n").trim() })).filter(sc => sc.texto || sc.titulo !== "Inicio del borrador");
+  const lineas = texto.split("\n"), cabs = [];
+  const palabrasEntre = (i, j) => lineas.slice(i + 1, j).join(" ").split(/\s+/).filter(w => /[\p{L}\p{N}]/u.test(w)).length;
+  lineas.forEach((x, i) => {
+    const t = x.trim(); if (!t || t.length > 160) return;
+    const m = t.match(/^(#{1,6})\s+\S/), tit = limpiaTit(t); if (!tit) return;
+    const mc = norm(tit).match(/^(?:capitulo|modulo|unidad|tema|leccion)\s+(\d+|[a-z]+)\b/);
+    const mn = !mc && tit.match(/^(\d{1,2})\s*[.)\-–]\s*[A-ZÁÉÍÓÚÑ¿¡«"“]/);
+    const num = mc ? (Number(mc[1]) || NUMS[mc[1]] || 0) : mn ? Number(mn[1]) : 0;
+    const fija = SECCIONES_FIJAS.find(([re]) => re.test(tit));
+    if (!m && !(mc && tit.length < 90) && !(mn && tit.length < 90 && !/[.;:]$/.test(tit)) && !(fija && tit.length < 40)) return;
+    cabs.push({ i, nivel: m ? m[1].length : 9, titulo: tit, num, fija: fija ? fija[1] : "", grupo: (mc ? "c" : "n") + (m ? m[1].length : 9) });
+  });
+  // Capítulos: el grupo (mismo estilo y nivel) con la serie 1, 2, 3… más larga en la que cada uno tiene texto de verdad.
+  const grupos = {}; cabs.filter(c => c.num).forEach(c => (grupos[c.grupo] = grupos[c.grupo] || []).push(c));
+  let caps = [];
+  for (const g of Object.values(grupos)) {
+    const ok = g.map((c, k) => ({ c, cuerpo: palabrasEntre(c.i, (g[k + 1] || { i: lineas.length }).i) })).filter(x => x.cuerpo >= 40);
+    let serie = [], esp = 0;
+    for (const x of ok) { if (!serie.length || x.c.num >= esp) { serie.push(x.c); esp = x.c.num + 1; } }
+    // Capítulos que solo tienen el título (aún sin escribir) pero están en su sitio entre dos de la serie.
+    if (serie.length >= 2) g.forEach(c => { if (serie.includes(c) || serie.some(x => x.num === c.num)) return;
+      const a = serie.filter(x => x.i < c.i).pop(), b = serie.find(x => x.i > c.i); if (a && b && a.num < c.num && c.num < b.num) serie.push(c); });
+    serie.sort((x, y) => x.i - y.i);
+    if (serie.length > caps.length || (serie.length === caps.length && serie[0] && caps[0] && serie[0].nivel < caps[0].nivel)) caps = serie;
+  }
+  // Si hay índice (entradas numeradas sin texto debajo), busca en el cuerpo los capítulos que faltan por su título,
+  // aunque allí no lleven número o tengan otro estilo.
+  if (caps.length >= 2) {
+    const clave = t => norm(t.replace(/^\d{1,2}\s*[.)\-–]\s*/, "").replace(/^(historia breve|capitulo \w+)\s*[:.]\s*/i, "")).split(/\s[–—-]\s|[:"“”«»(]/).map(x => x.trim()).filter(Boolean)[0] || "";
+    const indice = cabs.filter(c => c.num && c.i < caps[0].i && !caps.some(x => x.num === c.num));
+    indice.forEach(e => { const k = clave(e.titulo); if (k.split(" ").length < 2) return;
+      const a = caps.filter(x => x.num < e.num).pop(), b = caps.find(x => x.num > e.num);
+      const c = cabs.find(c => c.i > (a ? a.i : caps[0].i) && (!b || c.i < b.i) && !caps.includes(c) && (clave(c.titulo) === k || (clave(c.titulo).length > 12 && (clave(c.titulo).startsWith(k) || k.startsWith(clave(c.titulo))))));
+      if (c) { c.num = e.num; caps.push(c); caps.sort((x, y) => x.i - y.i); } });
+  }
+  let cortes;
+  if (caps.length >= 2) {
+    const fijas = cabs.filter(c => c.fija && !caps.includes(c));
+    const sig = (c, lista) => Math.min(...lista.map(x => x.i).filter(i => i > c.i), lineas.length);
+    const elegir = (cands, lista, mejor) => { cands.forEach(c => { const n = palabrasEntre(c.i, sig(c, lista)); if (n >= 25 && (!mejor[c.fija] || n > mejor[c.fija].n)) mejor[c.fija] = { c, n }; }); return mejor; };
+    const mejor = elegir(fijas, [...caps, ...fijas], {});
+    // Segunda vuelta para las secciones que quedaron sin elegir (p. ej. el índice, que lista otras secciones fijas dentro).
+    elegir(fijas.filter(c => !mejor[c.fija]), [...caps, ...Object.values(mejor).map(x => x.c)], mejor);
+    cortes = [...caps, ...Object.values(mejor).map(x => x.c)];
+  } else {
+    // Sin capítulos numerados: corta por el nivel de título más alto que se repite (sin contar el título del libro).
+    const niveles = cabs.map(c => c.nivel).filter(n => n < 9), cuenta = {}; niveles.forEach(n => cuenta[n] = (cuenta[n] || 0) + 1);
+    const top = Object.keys(cuenta).map(Number).sort((a, b) => a - b).find(n => cuenta[n] >= 2);
+    cortes = cabs.filter(c => (top !== undefined && c.nivel === top) || c.nivel === 9 || c.fija);
+  }
+  const corteEn = new Map(cortes.map(c => [c.i, c])), subEn = new Map(cabs.filter(c => !corteEn.has(c.i)).map(c => [c.i, c]));
+  const secciones = []; let actual = { titulo: "Inicio del borrador", lineas: [] }, pend = [];
+  lineas.forEach((x, i) => {
+    if (corteEn.has(i)) { if (pend.length > 4) actual.lineas.push(...pend.splice(0)); secciones.push(actual); actual = { titulo: corteEn.get(i).titulo, num: caps.includes(corteEn.get(i)) ? corteEn.get(i).num : 0, lineas: pend.splice(0) }; return; }
+    if (subEn.has(i)) { pend.push("## " + subEn.get(i).titulo, ""); return; } // un apartado sin texto antes del siguiente corte va con el siguiente
+    if (x.trim() && pend.length) actual.lineas.push(...pend.splice(0));
+    actual.lineas.push(x.replace(/^#{1,6}\s+/, "## "));
+  });
+  actual.lineas.push(...pend); secciones.push(actual);
+  return secciones.map(sc => ({ titulo: sc.titulo, num: sc.num || 0, texto: sc.lineas.join("\n").replace(/\n{3,}/g, "\n\n").trim() })).filter(sc => sc.texto || sc.titulo !== "Inicio del borrador");
+}
+// Título: el título más grande del principio del borrador (si lleva «: subtítulo», solo la primera parte); si no, el nombre del archivo.
+function tituloDeBorrador(texto, nombre) {
+  const ini = texto.slice(0, Math.max(3000, texto.length * 0.06)).split("\n").map(x => x.trim()).filter(x => /^#{1,6}\s/.test(x)).map(x => ({ n: x.match(/^#+/)[0].length, t: limpiaTit(x) })).filter(x => x.t && !/^(cap[ií]tulo|pr[oó]logo|introducci|[ií]ndice)/i.test(x.t));
+  let t = ini.length ? ini.reduce((a, b) => (b.n < a.n ? b : a)).t : (texto.split("\n").map(x => x.trim()).find(Boolean) || "");
+  if (t.length > 80 || !t) t = nombre || "";
+  const dos = t.split(/\s*[:—]\s+/); if (dos.length > 1 && dos[0].split(" ").length >= 2) t = dos[0];
+  if (t === t.toUpperCase()) t = t.charAt(0) + t.slice(1).toLowerCase();
+  return t.trim();
 }
 const NUMS = { uno: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10, once: 11, doce: 12, primero: 1, segundo: 2, tercero: 3 };
 function asignarSecciones(secciones, piezas, tituloLibro) {
@@ -350,14 +420,14 @@ function asignarSecciones(secciones, piezas, tituloLibro) {
   function asignar1(sc, i) {
     if (i === 0 && tituloLibro && sc.titulo === tituloLibro) return { ...sc, pz: "" }; // el título del libro y su entradilla
     const fija = SECCIONES_FIJAS.find(([re]) => re.test(sc.titulo));
-    let pz = fija ? (piezas.find(p => p.startsWith(fija[1].split(" ")[0])) || "") : "";
-    if (!pz && i === 0 && sc.titulo === "Inicio del borrador") pz = piezas.find(p => /^Prólogo/.test(p)) || "";
-    const mn = !pz && norm(sc.titulo).match(/^(?:capitulo|modulo|unidad|tema|leccion)\s+(\d+|[a-z]+)/);
-    const num = mn ? (Number(mn[1]) || NUMS[mn[1]] || 0) : 0;
+    let pz = fija ? (piezas.find(p => p.startsWith(fija[1].split(" ")[0])) || "+") : "";
+    if (!pz && i === 0 && sc.titulo === "Inicio del borrador") return { ...sc, pz: secciones.some(x => /^pr[oó]logo/i.test(limpiaTit(x.titulo))) || palabras(sc.texto) < 60 ? "" : (piezas.find(p => /^Prólogo/.test(p)) || "") };
+    const mn = !pz && (norm(sc.titulo).match(/^(?:capitulo|modulo|unidad|tema|leccion)\s+(\d+|[a-z]+)/) || sc.titulo.match(/^(\d{1,2})\s*[.)\-–]/));
+    const num = sc.num || (mn ? (Number(mn[1]) || NUMS[mn[1]] || 0) : 0);
     if (num && caps[num - 1] && !usadas.has(caps[num - 1])) { pz = caps[num - 1]; k = Math.max(k, num); }
     if (!pz && !num && numerados && /^(Capítulo|Módulo|Unidad) \d+$/.test(anterior)) return { ...sc, pz: anterior };
-    if (!pz) { while (caps[k] && usadas.has(caps[k])) k++; pz = caps[k++] || ""; }
-    if (usadas.has(pz)) pz = ""; if (pz) usadas.add(pz);
+    if (!pz) { while (caps[k] && usadas.has(caps[k])) k++; pz = caps[k++] || "+"; }
+    if (pz !== "+" && usadas.has(pz)) pz = "+"; if (pz && pz !== "+") usadas.add(pz);
     return { ...sc, pz };
   }
 }
@@ -377,9 +447,9 @@ function abrirBorrador() {
   const paso2 = () => {
     const secciones = trocearBorrador(texto), prop = proponerTipo(texto.slice(0, 4000)) || { tipo: "abierto", motivo: "" };
     let tipo = prop.tipo;
-    const primera = texto.split("\n").map(x => x.trim().replace(/^#+\s*/, "")).find(Boolean) || "";
-    const titulo = primera.length < 80 && !/^(cap[ií]tulo|pr[oó]logo|introducci)/i.test(primera) ? primera : (nombre || "");
-    const ncap = secciones.filter((sc, i) => !SECCIONES_FIJAS.some(([re]) => re.test(sc.titulo)) && sc.titulo !== "Inicio del borrador" && !(i === 0 && sc.titulo === titulo)).length;
+    const titulo = tituloDeBorrador(texto, nombre);
+    const maxNum = Math.max(0, ...secciones.map(sc => sc.num || 0));
+    const ncap = maxNum || secciones.filter((sc, i) => !SECCIONES_FIJAS.some(([re]) => re.test(sc.titulo)) && sc.titulo !== "Inicio del borrador" && !(i === 0 && sc.titulo === titulo)).length;
     const pinta = () => {
       const t = TIPOS_LIBRO[tipo], piezas = piezasDeLibro({ tipo, capitulos: Math.max(ncap, t.capitulos), piezas_estado: "" }), asig = asignarSecciones(secciones, piezas, titulo);
       const largas = secciones.filter(sc => sc.texto.length > 45000).length;
@@ -393,7 +463,7 @@ function abrirBorrador() {
           ${campo("sinopsis", "¿De qué va? (una o dos frases; si lo dejas así, uso el principio del borrador)", ((secciones[0] && secciones[0].titulo === titulo && secciones[0].texto) || texto.replace(/^#.*$/gm, "")).replace(/\s+/g, " ").trim().slice(0, 300), "area")}
           <p class="paso">Partes del borrador → piezas del libro</p>
           <div class="reparto-textos">${asig.map((sc, i) => `<div class="rt-fila"><div><b>${esc(sc.titulo)}</b><small>${palabras(sc.texto)} palabras · ${esc(sc.texto.slice(0, 90))}…</small></div>
-            <select data-sec="${i}"><option value="">— No usar —</option>${piezas.map(p => `<option${p === sc.pz ? " selected" : ""}>${esc(p)}</option>`).join("")}<option value="+">+ Pieza nueva con este título</option></select></div>`).join("")}</div>
+            <select data-sec="${i}"><option value="">— No usar —</option>${piezas.map(p => `<option${p === sc.pz ? " selected" : ""}>${esc(p)}</option>`).join("")}<option value="+"${sc.pz === "+" ? " selected" : ""}>+ Pieza nueva con este título</option></select></div>`).join("")}</div>
           ${largas ? `<p class="aviso-titulo">Hay ${largas} parte(s) muy largas (más de 45.000 caracteres): se guardarán cortadas. Mejor divídelas con títulos de capítulo antes de subirlas.</p>` : ""}
           <p><button class="b grande">${ico("chispa")}Crear el libro con mi borrador</button> <button type="button" class="link" id="atrasBorr">Volver</button></p>
         </form></div>`;
@@ -1212,7 +1282,7 @@ async function instalar() { if (!INSTALAR) return; INSTALAR.prompt(); await INST
 if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 
 // ---------- actualizaciones: nueva versión de la app y datos frescos de la Sheet ----------
-const APP_V = "26"; // súbelo junto con version.json en cada publicación
+const APP_V = "27"; // súbelo junto con version.json en cada publicación
 async function comprobarVersion() {
   try {
     const j = await (await fetch("version.json?t=" + Date.now(), { cache: "no-store" })).json();
