@@ -141,24 +141,39 @@ window.piezasDeLibro = function (libro) {
 // ---------- Forma de escribir común a todos los libros (Técnico, 15-dic) ----------
 // Sale del método usado en «Campamentos con alma». Entra en todos los encargos (contextoLibro) y se ve en «Cómo se trabaja».
 window.PREMISAS = {
+  // Las cinco premisas de Técnico (gancho, ritmo, conexión, claridad, diseño) más el método de «Campamentos con alma»
   todos: [
+    "Gancho y promesa: el lector decide en las primeras páginas, a veces en el primer párrafo. Desde la primera línea, algo que dé ganas de seguir.",
+    "Ritmo y avance: capítulos ágiles, cortos o divididos en secciones con subtítulo, para que haya sensación de progreso («un capítulo más y lo dejo»).",
+    "Cero relleno: fuera explicaciones redundantes y escenas que no aportan ni a la historia ni al aprendizaje. Cada idea se cuenta una vez, en su capítulo; en los demás se remite a él («como vimos en el capítulo 3»).",
+    "Claridad: la escritura es un cristal limpio. Palabras precisas, frases directas, nada enrevesado salvo que el estilo lo pida a propósito. Español de España.",
+    "Equilibrio visual: nada de bloques densos de texto; párrafos breves y alternancia de recursos (ver abajo según el tipo de libro).",
     "Voz del autor: si ya hay texto suyo, consérvalo y mejóralo; corrige, ordena y completa, pero no lo reescribas desde cero.",
-    "Abre cada capítulo con una escena o anécdota concreta (un momento real, con hora, lugar y personas) antes de explicar nada.",
+    "Anécdotas reales: cada capítulo abre con una escena o anécdota concreta (momento, lugar, personas) antes de explicar nada.",
     "Lo que no sepas, invéntalo verosímil pero márcalo entre [corchetes] para que el autor lo corrija o lo cambie por algo vivido.",
-    "Sin repeticiones: cada idea se cuenta una vez, en su capítulo; en los demás, se remite a él («como vimos en el capítulo 3»).",
-    "Hilo y continuidad: los personajes, lugares y objetos que aparecen vuelven a cruzarse en otros capítulos, con los mismos nombres y rasgos.",
-    "Cada capítulo cierra con algo que se lleva el lector (ver el cierre según el tipo de libro).",
-    "Español de España, frases claras, ejemplos cercanos al deporte, el ocio y el tiempo libre."
+    "Continuidad: los personajes, lugares y objetos vuelven a cruzarse entre capítulos, con los mismos nombres y rasgos.",
+    "Apoyo visual: propón dónde van ilustraciones, esquemas, mapas o cabeceras que rompan la monotonía y ayuden a ver las ideas."
   ],
   ficcion: [
-    "Cierre de capítulo: una reflexión breve del personaje guía y, al final del libro, «Preguntas para pensar» que inviten a pensar sin dar la respuesta.",
+    "Gancho: empieza con un conflicto inmediato, una pregunta intrigante o una voz narrativa con mucha personalidad.",
+    "Empatía: personajes tridimensionales, con motivaciones claras, defectos creíbles y evolución. Al lector le importa lo que pasa porque le importa a quién le pasa.",
+    "Alterna narración y diálogo; termina los capítulos con algo que empuje a leer el siguiente.",
+    "Cierre de capítulo: reflexión breve del personaje guía y, al final del libro, «Preguntas para pensar» que inviten a pensar sin dar la respuesta.",
     "Adapta a la edad del lector la longitud de las frases, el vocabulario y la cantidad de texto por capítulo."
   ],
   tecnico: [
-    "Cierre de capítulo: «🛠️ En la práctica» (una tarea, ficha o pauta concreta para aplicarlo mañana) y «📌 Para llevar» (3 a 5 ideas clave en lista).",
+    "Promesa clara: al principio del libro y de cada capítulo, qué problema resuelve y qué podrá hacer el lector al terminarlo.",
+    "Utilidad real: ejemplos reales, casos prácticos, ejercicios y metáforas sencillas para entender lo complejo y aplicarlo de inmediato.",
+    "Alterna párrafos breves con listas, tablas, esquemas y resúmenes.",
+    "Cierre de capítulo: «🛠️ En la práctica» (una tarea, ficha o pauta para aplicarlo mañana) y «📌 Para llevar» (3 a 5 ideas clave en lista).",
     "Normativa al día y citada con su nombre y año (ley, decreto u orden); si no estás seguro de que sigue vigente, márcalo con [comprobar].",
-    "Casos reales y recursos prácticos (fichas, listas, tablas) donde ayuden a usar el libro como manual.",
     "Rigor sin tecnicismos y con algo de humor cuando encaje; sin diagnósticos ni psicología aplicada."
+  ],
+  // Para la maquetación: el placer de leer también depende de cómo se presenta el texto
+  diseno: [
+    "Letra legible, interlineado cómodo y márgenes generosos: la lectura tiene que ser descansada.",
+    "Cabeceras y aperturas de capítulo cuidadas, ilustraciones, diagramas o mapas que rompan la monotonía.",
+    "Listas, recuadros y resúmenes bien distinguidos del texto corrido; nada de páginas que sean un bloque gris."
   ]
 };
 window.premisasDe = function (libro) {

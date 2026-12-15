@@ -623,6 +623,8 @@ function encargoMaquetacion(l) {
 Los textos están en la Sheet «Libros Infantiles · Maestra», pestaña textos, filas con libro = ${l.id} (clase «texto»; usa la más reciente de cada pieza). Las imágenes de la app son copias reducidas: te adjunto en este hilo los originales en alta resolución (zip), con nombres portada.png, contraportada.png, modulo_1.png…
 
 Formato: ${FORMATOS[l.formato] || l.formato}. Estilo de página: ${ESTILOS_PAGINA[l.estilo] || l.estilo}.
+Diseño editorial y descanso visual:
+${PREMISAS.diseno.map(p => "- " + p).join("\n")}
 Orden de las piezas: ${piezas.join(" · ")}.
 Piezas con imagen en la app: ${con.length ? con.join(", ") : "ninguna"}.
 
@@ -704,7 +706,8 @@ VISTAS.guia = () => `<div class="cabecera"><div><p class="eyebrow">Escritorio</p
   <div class="etapas">${ETAPAS.map((e, i) => `<section class="etapa"><div class="etapa-num">${i + 1}</div><div><p class="eyebrow">${esc(e.estado)}</p><h4>${esc(e.titulo)}</h4>${pasosHTML(e.pasos)}</div></section>`).join("")}</div>
   <section class="panel reglas"><h3>Nuestra forma de escribir</h3><p class="muted">Va dentro de todos los encargos que copias para Claude, así que no tienes que repetirlo.</p><ul>${PREMISAS.todos.map(p => `<li>${esc(p)}</li>`).join("")}</ul>
     <p><b>En cuentos y novelas juveniles:</b></p><ul>${PREMISAS.ficcion.map(p => `<li>${esc(p)}</li>`).join("")}</ul>
-    <p><b>En manuales, guías y libros para profesionales o familias:</b></p><ul>${PREMISAS.tecnico.map(p => `<li>${esc(p)}</li>`).join("")}</ul></section>
+    <p><b>En manuales, guías y libros para profesionales o familias:</b></p><ul>${PREMISAS.tecnico.map(p => `<li>${esc(p)}</li>`).join("")}</ul>
+    <p><b>Al maquetar (va en el encargo de maquetación):</b></p><ul>${PREMISAS.diseno.map(p => `<li>${esc(p)}</li>`).join("")}</ul></section>
   <section class="panel reglas"><h3>Reglas de oro</h3><ul>
     <li><b>Los textos se guardan siempre desde la app</b>, pegándolos en su pieza. No los escribas a mano en la Sheet.</li>
     <li><b>Un hilo de Claude por libro.</b> Así Claude recuerda todo lo que habéis decidido de ese libro.</li>
@@ -1610,7 +1613,7 @@ async function instalar() { if (!INSTALAR) return; INSTALAR.prompt(); await INST
 if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 
 // ---------- actualizaciones: nueva versión de la app y datos frescos de la Sheet ----------
-const APP_V = "40"; // súbelo junto con version.json en cada publicación
+const APP_V = "41"; // súbelo junto con version.json en cada publicación
 async function comprobarVersion() {
   try {
     const j = await (await fetch("version.json?t=" + Date.now(), { cache: "no-store" })).json();
