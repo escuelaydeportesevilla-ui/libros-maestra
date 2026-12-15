@@ -470,3 +470,26 @@ textarea.guia-campo{min-height:110px}
 .portada.con-img .p-rotulo .p-lema{color:var(--oro-claro);font-size:10px;line-height:1.3}
 .portada.grande.con-img .p-rotulo .p-titulo{font-size:22px}.portada.grande.con-img .p-rotulo .p-lema{font-size:12px}
 .lista-libros .portada.con-img .p-rotulo .p-titulo{font-size:10px}.lista-libros .portada.con-img .p-rotulo .p-lema{display:none}
+/* Ver el libro: maquetación de lectura */
+.lectura-indice ul{list-style:none;padding:0;margin:0;columns:1}
+.lectura-indice li{margin:.25em 0}.lectura-indice li a{text-decoration:none;color:var(--tinta)}
+.lectura-indice li a span{font-family:var(--ui);font-size:.72em;letter-spacing:.06em;text-transform:uppercase;color:var(--oro);margin-right:.5em}
+.lectura-indice li a:hover{text-decoration:underline}
+.lectura-indice .idx-parte{font-family:var(--titulo);font-size:.9em;color:var(--noche);margin:1em 0 .3em;border-bottom:1px solid #eadfc8;padding-bottom:2px}
+.lectura section.con-apertura{margin-top:70px}
+.lectura .apertura{text-align:center;margin-bottom:26px}
+.lectura .apertura h2{font-family:var(--titulo);font-size:clamp(24px,3.4vw,32px);line-height:1.2;color:var(--noche);margin:6px 0 10px}
+.lectura .apertura .orla{display:block;width:90px;height:2px;margin:0 auto;background:linear-gradient(90deg,transparent,var(--oro),transparent)}
+.lectura .cuerpo>p:first-child::first-letter{float:left;font-family:var(--titulo);font-size:3.2em;line-height:.9;padding:.06em .08em 0 0;color:#7a5a12}
+.lectura .cuerpo>p:first-child{text-indent:0}
+.lectura .parte-portadilla{margin:80px 0 10px;padding:46px 20px;text-align:center;border-top:1px solid #e3d5b4;border-bottom:1px solid #e3d5b4;background:linear-gradient(180deg,#fbf5e6,#fffdf8)}
+.lectura .parte-portadilla span{display:block;font-family:var(--ui);font-size:13px;letter-spacing:.3em;text-transform:uppercase;color:var(--oro)}
+.lectura .parte-portadilla b{display:block;line-height:1.3;font-family:var(--titulo);font-size:26px;color:var(--noche);margin-top:8px;font-weight:700}
+.lectura h4{text-indent:0}
+.lectura h4.h-clave{border-left:3px solid var(--oro);padding-left:10px}
+.lectura .reflexion{margin:22px 0;padding:18px 22px 6px;background:#fbf4e3;border:1px solid #ecdcb5;border-radius:14px;box-shadow:inset 0 0 0 4px #fffdf8,inset 0 0 0 5px #ecdcb5}
+.lectura .reflexion-tit{font-family:var(--ui);font-weight:700;font-size:15px;text-indent:0;color:#6b4f12;margin-bottom:8px}
+.lectura .reflexion p{text-indent:0}
+.lectura .entradilla{text-indent:0;font-style:italic;text-align:center;color:var(--suave)}
+.lectura .parte-lin{text-indent:0;text-align:center;font-family:var(--ui);font-size:13px;letter-spacing:.2em;text-transform:uppercase;color:var(--oro)}
+.lectura .lectura-img{display:block;width:100%;max-width:560px;margin:0 auto 26px;border-radius:4px;-webkit-mask-image:radial-gradient(ellipse 72% 70% at 50% 50%,#000 62%,transparent 100%);mask-image:radial-gradient(ellipse 72% 70% at 50% 50%,#000 62%,transparent 100%)}
