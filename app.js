@@ -1487,12 +1487,14 @@ VISTAS.imagenes = () => {
   <form id="g">
   ${paso(0, "Revisa las escenas", `<p class="ip-ayuda">Una línea por imagen: «Pieza: qué se ve». Las de abajo son un punto de partida. Para que sean buenas: pulsa <b>«Pedir escenas a Claude»</b>, pégalo en el hilo del libro y <b>sustituye este cuadro</b> por lo que te devuelva.</p>
     <div class="row">${selector("libro", "Libro", librosOrden().map(x => [x.id, x.titulo]), l.id)}</div>
-    ${(() => { const rec = recomendarEstilos(l), r0 = rec[0], usa = IMG.estilo || estiloPorDefecto(l); return r0 ? `<div class="est-rec">${vinetaEstilo(r0.estilo) ? `<img class="est-rec-img" src="${esc(vinetaEstilo(r0.estilo))}" alt="">` : ""}<p class="est-rec-tit">🎨 Estilo recomendado para este libro: <b>${esc(r0.estilo)}</b>${usa === r0.estilo ? ' <span class="tag">en uso</span>' : ""}</p>
-      <p class="est-rec-por">Porque ${esc(r0.por)}. ${esc(ESTILOS_DESC[r0.estilo] || "")}${rec.length > 1 ? ` También encajan: ${rec.slice(1).map(r => `<button type="button" class="link est-alt" data-usa-est="${esc(r.estilo)}">${vinetaEstilo(r.estilo) ? `<img src="${esc(vinetaEstilo(r.estilo))}" alt="">` : ""}${esc(r.estilo)}</button>`).join(", ")}.` : ""}</p>
-      <p class="est-rec-ej-tit">Ejemplo para probar en ChatGPT con una escena de tu libro, en estilo «${esc(IMG.estRec || r0.estilo)}»:</p><pre class="est-rec-ej" id="estEj">${esc(ejemploEstilo(l, IMG.estRec || r0.estilo))}</pre>
-      <p class="ip-botones">${usa === r0.estilo ? "" : `<button type="button" class="b" data-usa-est="${esc(r0.estilo)}">Usar «${esc(r0.estilo)}»</button>`}<button type="button" class="b b2" id="copEj">Copiar el ejemplo</button><button type="button" class="b b2" id="pedirEstilo">${ico("chispa")}Pedir recomendación a Claude</button><button type="button" class="b b2" id="verEstilos">🎨 ${IMG.verEst ? "Ocultar los estilos" : `Ver todos los estilos (${Object.keys(ESTILOS_IMG).length})`}</button></p>
-      <p class="est-uso">Estilo elegido ahora: <b>${esc(usa)}</b></p>
-      ${IMG.verEst ? `<div class="est-grid">${Object.keys(ESTILOS_IMG).map(k => `<button type="button" class="est-card${k === usa ? " on" : ""}" data-est-card="${esc(k)}" title="${esc(ESTILOS_DESC[k] || "")}">${vinetaEstilo(k) ? `<img src="${esc(vinetaEstilo(k))}" alt="" loading="lazy">` : `<span class="est-sin">🎨</span>`}<b>${esc(k)}</b><small>${esc(ESTILOS_DESC[k] || "")}</small></button>`).join("")}</div>` : ""}</div>` : ""; })()}
+    ${(() => { const rec = recomendarEstilos(l), r0 = rec[0], usa = IMG.estilo || estiloPorDefecto(l), esRec = r0 && usa === r0.estilo;
+      const alt = rec.filter(r => r.estilo !== usa).map(r => `<button type="button" class="link est-alt" data-usa-est="${esc(r.estilo)}">${vinetaEstilo(r.estilo) ? `<img src="${esc(vinetaEstilo(r.estilo))}" alt="">` : ""}${esc(r.estilo)}</button>`).join(", ");
+      return `<div class="est-rec">${vinetaEstilo(usa) ? `<img class="est-rec-img" src="${esc(vinetaEstilo(usa))}" alt="">` : ""}
+      <p class="est-rec-tit">🎨 Estilo de este libro: <b>${esc(usa)}</b> ${esRec ? '<span class="tag">recomendado</span>' : '<span class="tag">elegido por ti</span>'}</p>
+      <p class="est-rec-por">${esc(ESTILOS_DESC[usa] || "")} ${r0 ? (esRec ? `Te lo recomiendo porque ${esc(r0.por)}.` : `Mi recomendación era «${esc(r0.estilo)}» (porque ${esc(r0.por)}).`) : ""}${alt ? ` Otras opciones que encajan: ${alt}.` : ""}</p>
+      <p class="est-rec-ej-tit">Ejemplo para probar en ChatGPT con una escena de tu libro, en estilo «${esc(usa)}»:</p><pre class="est-rec-ej" id="estEj">${esc(ejemploEstilo(l, usa))}</pre>
+      <p class="ip-botones"><button type="button" class="b" id="copEj">Copiar el ejemplo</button><button type="button" class="b b2" id="verEstilos">🎨 ${IMG.verEst ? "Ocultar los estilos" : `Cambiar de estilo (${Object.keys(ESTILOS_IMG).length})`}</button><button type="button" class="b b2" id="pedirEstilo">${ico("chispa")}Pedir recomendación a Claude</button></p>
+      ${IMG.verEst ? `<div class="est-grid">${Object.keys(ESTILOS_IMG).map(k => `<button type="button" class="est-card${k === usa ? " on" : ""}" data-est-card="${esc(k)}" title="${esc(ESTILOS_DESC[k] || "")}">${k === usa ? '<span class="est-ok">✓ Elegido</span>' : r0 && k === r0.estilo ? '<span class="est-ok est-ok-rec">Recomendado</span>' : ""}${vinetaEstilo(k) ? `<img src="${esc(vinetaEstilo(k))}" alt="" loading="lazy">` : `<span class="est-sin">🎨</span>`}<b>${esc(k)}</b><small>${esc(ESTILOS_DESC[k] || "")}</small></button>`).join("")}</div>` : ""}</div>`; })()}
     ${campo("escenas", "Escenas (una por línea). Para otro estilo en una sola imagen: «Capítulo 3 [esquema]: …»", IMG.escenas ?? escenasDeLibro(l), "area")}
     <p class="ip-botones"><button type="button" class="b${hecho[0] ? " b2" : ""}" id="pedirEscenas">${ico("chispa")}Pedir escenas a Claude</button><a class="b b2" href="https://claude.ai/new" target="_blank" rel="noopener">Abrir Claude</a>${hecho[0] ? "" : `<button type="button" class="link" id="escenasOk">Estas escenas ya me valen →</button>`}</p>
     <details class="ip-ajustes"><summary>Ajustes de las imágenes: estilo ${esc(IMG.estilo || estiloPorDefecto(l))}, ${esc((IAS[IMG.ia || "chatgpt"] || [""])[0])}, personajes y ambiente</summary>
@@ -1518,13 +1520,16 @@ VISTAS.imagenes_on = () => {
   $("[name=libro]").onchange = e => { IMG = { libro: e.target.value }; render(); };
   $("[name=escenas]").style.minHeight = "240px";
   const se = $("[name=estilo]"), marcaEst = () => { const d = $("#estDesc"); if (d) d.textContent = ESTILOS_DESC[se.value] || ""; $("#main").querySelectorAll("[data-est-card]").forEach(c => c.classList.toggle("on", c.dataset.estCard === se.value)); };
-  if (se) se.addEventListener("change", () => { guardaForm(); IMG.estilo = se.value; marcaEst(); });
-  $("#main").querySelectorAll("[data-est-card]").forEach(c => c.onclick = () => { guardaForm(); IMG.estilo = IMG.estRec = c.dataset.estCard; render(); toast("Estilo elegido: " + IMG.estilo); });
+  if (se) se.addEventListener("change", () => elegirEstilo(se.value));
+  // Elegir un estilo lo deja guardado en el libro (columna estilo_img): es el que usan los prompts a partir de ahora
+  const elegirEstilo = k => { guardaForm(); IMG.estilo = k; const lb = libroSel(IMG.libro); if (lb && lb.estilo_img !== k) guardar("libros", { ...lb, estilo_img: k }, true); guardarIMG(); render(); toast("Estilo «" + k + "» guardado para este libro"); };
+  $("#main").querySelectorAll("[data-est-card]").forEach(c => c.onclick = () => { IMG.verEst = false; elegirEstilo(c.dataset.estCard); });
+  $("#main").querySelectorAll("[data-usa-est]").forEach(b => b.onclick = () => elegirEstilo(b.dataset.usaEst));
   const ve = $("#verEstilos"); if (ve) ve.onclick = () => { guardaForm(); IMG.verEst = !IMG.verEst; render(); };
   const ai = $("#ambIdea"); if (ai) ai.onclick = async () => { const lb = libroSel(IMG.libro); await guardar("libros", { ...lb, ambiente_img: "" }, true); delete IMG.ambiente; render(); };
   const eo = $("#escenasOk"); if (eo) eo.onclick = () => { guardaForm(); IMG.escenasOk = true; guardarIMG(); render(); };
   $("[name=escenas]").addEventListener("change", () => { guardaForm(); IMG.escenasOk = true; guardarIMG(); render(); });
-  $("#main").querySelectorAll("[data-usa-est]").forEach(b => b.onclick = () => { guardaForm(); IMG.estilo = b.dataset.usaEst; IMG.estRec = b.dataset.usaEst; render(); toast("Estilo elegido: " + IMG.estilo); });
+
   const ce = $("#copEj"); if (ce) ce.onclick = () => { navigator.clipboard.writeText($("#estEj").textContent); toast("Ejemplo copiado: pégalo en ChatGPT para ver cómo queda"); };
   const pe = $("#pedirEstilo"); if (pe) pe.onclick = () => { guardaForm(); const l = libroSel(IMG.libro);
     navigator.clipboard.writeText(`${contextoLibro(l)}\n\nENCARGO: Recomiéndame el estilo de ilustración más adecuado para este libro, según su idea, sus destinatarios y su tono. Elige entre estos estilos de mi app (nombre: técnica):\n${Object.keys(ESTILOS_IMG).map(k => `- ${k}: ${ESTILOS_DESC[k] || ESTILOS_IMG[k].split(":")[0]}`).join("\n")}\n\nDame: 1) el estilo recomendado y por qué, en dos frases; 2) dos alternativas; 3) un prompt de ejemplo en inglés, listo para ChatGPT, con una escena concreta de este libro en el estilo recomendado (sin texto dentro de la imagen).`);
@@ -1616,7 +1621,7 @@ async function instalar() { if (!INSTALAR) return; INSTALAR.prompt(); await INST
 if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 
 // ---------- actualizaciones: nueva versión de la app y datos frescos de la Sheet ----------
-const APP_V = "43"; // súbelo junto con version.json en cada publicación
+const APP_V = "44"; // súbelo junto con version.json en cada publicación
 async function comprobarVersion() {
   try {
     const j = await (await fetch("version.json?t=" + Date.now(), { cache: "no-store" })).json();
