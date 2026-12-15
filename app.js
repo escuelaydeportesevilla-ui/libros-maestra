@@ -1419,20 +1419,39 @@ CÓMO TRABAJAMOS
 LISTA
 ${estilos.map((k, i) => `${i + 1}. muestra_${slugEstilo(k)}.png · Estilo: ${k === "esquema de juego / diagrama de campo" ? "top-down view of the same camp scene as a simple diagram. " : ""}${ESTILOS_IMG[k]}`).join("\n")}`;
 }
+// Al subir muestras se abre un cuadro para revisar a qué estilo va cada imagen. Se reconocen por su nombre
+// (muestra_manga.png); si ChatGPT las descargó con otro nombre («ChatGPT Image…»), se proponen en el orden de la lista.
 async function subirMuestras(input) {
   let fs = [...input.files]; input.value = ""; if (!fs.length) return;
   const zips = fs.filter(f => /\.zip$/i.test(f.name) || f.type.includes("zip"));
   if (zips.length) { try { for (const z of zips) fs.push(...await imagenesDeZip(z)); } catch { return toast("No he podido abrir el zip"); } }
-  fs = fs.filter(f => /^image\//.test(f.type) || /\.(png|jpe?g|webp)$/i.test(f.name));
-  const claves = Object.keys(ESTILOS_IMG); let n = 0, sin = [];
-  for (const f of fs) {
-    const nom = norm(f.name.replace(/\.[^.]+$/, "")).replace(/^muestra[_\s-]*/, "").replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
-    const k = claves.find(c => slugEstilo(c) === nom) || claves.filter(c => nom.startsWith(slugEstilo(c)) || slugEstilo(c).startsWith(nom)).sort((a, b) => slugEstilo(b).length - slugEstilo(a).length)[0];
-    if (!k) { sin.push(f.name); continue; }
-    const img = await reducirImagen(f, 240, 20000);
-    await guardar("textos", { id: "est_" + slugEstilo(k), libro: "", saga: "", nino: "", tipo: k, clase: "estilo", titulo: "Viñeta · " + k, contenido: img, fecha: new Date().toISOString() }, true); n++;
-  }
-  toast(`${n} muestras guardadas${sin.length ? ` · no reconozco: ${sin.slice(0, 3).join(", ")}` : ""}`); render();
+  fs = fs.filter(f => !/\.zip$/i.test(f.name) && (/^image\//.test(f.type) || /\.(png|jpe?g|webp|gif|avif|heic)$/i.test(f.name)));
+  if (!fs.length) return toast("No he encontrado imágenes en lo que has subido");
+  const claves = Object.keys(ESTILOS_IMG), usadas = new Set();
+  const lista = fs.map(f => { const nom = norm(f.name.replace(/\.[^.]+$/, "")).replace(/^muestra[_\s-]*/, "").replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
+    const k = claves.find(c => slugEstilo(c) === nom) || claves.filter(c => nom.startsWith(slugEstilo(c))).sort((a, b) => slugEstilo(b).length - slugEstilo(a).length)[0] || "";
+    if (k) usadas.add(k); return { f, k }; });
+  const libres = claves.filter(k => !tieneMuestra(k) && !usadas.has(k));
+  lista.filter(x => !x.k).sort((a, b) => (a.f.lastModified || 0) - (b.f.lastModified || 0) || a.f.name.localeCompare(b.f.name, "es", { numeric: true })).forEach(x => { x.k = libres.shift() || ""; });
+  const m = $("#modal"), urls = lista.map(x => URL.createObjectURL(x.f));
+  m.innerHTML = `<div class="modal-caja reparto"><button class="cerrar" aria-label="Cerrar">×</button>
+    <p class="eyebrow">Muestras de estilos</p><h2>¿De qué estilo es cada imagen?</h2>
+    <p class="muted">Las he colocado por su nombre o, si no lo dice, en el orden de la lista que le pasaste a ChatGPT. Revisa y cambia lo que haga falta.</p>
+    <div class="reparto-grid">${lista.map((x, i) => `<div class="reparto-item"><img src="${urls[i]}" alt=""><small>${esc(x.f.name)}</small>
+      <select data-i="${i}"><option value="">— No usar —</option>${claves.map(k => `<option${k === x.k ? " selected" : ""}>${esc(k)}</option>`).join("")}</select></div>`).join("")}</div>
+    <p class="reparto-pie"><button class="b grande" id="mueGuardar">Guardar muestras</button></p></div>`;
+  m.classList.add("abierto");
+  const cerrar = () => { urls.forEach(u => URL.revokeObjectURL(u)); m.classList.remove("abierto"); m.onclick = null; render(); };
+  m.querySelector(".cerrar").onclick = cerrar; m.onclick = e => { if (e.target === m) cerrar(); };
+  $("#mueGuardar").onclick = async () => {
+    const eleg = [...m.querySelectorAll("select[data-i]")].map(s => ({ f: lista[s.dataset.i].f, k: s.value })).filter(x => x.k);
+    const dup = eleg.map(x => x.k).find((k, i, a) => a.indexOf(k) !== i); if (dup) return toast(`Hay dos imágenes en «${dup}»`);
+    const b = $("#mueGuardar"); b.disabled = true; let n = 0;
+    for (const x of eleg) { b.textContent = `Guardando ${n + 1} de ${eleg.length}…`;
+      try { const img = await reducirImagen(x.f, 240, 20000); await guardar("textos", { id: "est_" + slugEstilo(x.k), libro: "", saga: "", nino: "", tipo: x.k, clase: "estilo", titulo: "Viñeta · " + x.k, contenido: img, fecha: new Date().toISOString() }, true); n++; }
+      catch { toast("No he podido leer " + x.f.name); } }
+    toast(`${n} muestras guardadas`); cerrar();
+  };
 }
 const estiloPorDefecto = l => (l.estilo_img && ESTILOS_IMG[l.estilo_img]) ? l.estilo_img : l.tipo === "profesional" ? "viñeta de humor" : l.estilo === "infantil" ? "acuarela suave" : "ilustración editorial";
 const AMBIENTES = {
@@ -1657,7 +1676,7 @@ async function instalar() { if (!INSTALAR) return; INSTALAR.prompt(); await INST
 if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 
 // ---------- actualizaciones: nueva versión de la app y datos frescos de la Sheet ----------
-const APP_V = "45"; // súbelo junto con version.json en cada publicación
+const APP_V = "46"; // súbelo junto con version.json en cada publicación
 async function comprobarVersion() {
   try {
     const j = await (await fetch("version.json?t=" + Date.now(), { cache: "no-store" })).json();
