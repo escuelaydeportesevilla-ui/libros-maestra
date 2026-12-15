@@ -635,7 +635,72 @@ PDF NAVEGABLE (autoguiado), en los dos PDF:
 - Referencias internas clicables («ver Módulo 3», «ver Anexo», «ver Solucionario») y enlaces web activos (BOE, BOJA…).
 - En el de imprenta, los enlaces no deben verse como botones ni cambiar el diseño impreso.
 
-Quiero dos PDF: uno de lectura (comprimido, para la app) y otro de imprenta (interior y cubiertas por separado, según los requisitos de 360imprimir). Sube el de lectura a la carpeta de Drive «Gestor de Libros · PDF» y dame su enlace para pegarlo en la app (Editar datos → Enlace al PDF).`;
+Quiero dos PDF: uno de lectura (comprimido, para la app) y otro de imprenta (interior y cubiertas por separado, según los requisitos de 360imprimir). Sube el de lectura a la carpeta de Drive «Gestor de Libros · PDF» y dame su enlace para pegarlo en la app (Editar datos → Enlace al PDF).${encargoReedicion(l)}`;
+}
+// ---------- Reedición: cambios posteriores al último PDF maquetado ----------
+// libros.pdf_fecha = cuándo se guardó el enlace del PDF; libros.ediciones = historial [{edicion, pdf, fecha}]; libros.reedicion = cambios pendientes de maquetar
+// Al guardar un enlace de PDF nuevo: se apunta la fecha (base para detectar cambios) y se cierra la reedición pendiente
+const conPdf = (l, v) => String(v || "") === String(l.pdf || "") ? { ...l } : { ...l, pdf: v, pdf_fecha: driveId(v) ? new Date().toISOString() : "", reedicion: driveId(v) ? "" : l.reedicion || "" };
+const fechaCorta = f => f ? new Date(f).toLocaleDateString("es-ES", { day: "numeric", month: "short", year: "numeric" }) : "";
+const edicionesDe = l => { try { return JSON.parse(l.ediciones || "[]"); } catch { return []; } };
+const reedicionDe = l => { try { return l.reedicion ? JSON.parse(l.reedicion) : null; } catch { return null; } };
+function cambiosDesdeEdicion(l) {
+  if (!l.pdf_fecha || !driveId(l.pdf)) return { textos: [], imagenes: [] };
+  const nuevos = DB.textos.filter(t => t.libro === l.id && ["texto", "imagen"].includes(t.clase) && (t.fecha || "") > l.pdf_fecha);
+  const uno = c => [...new Set(nuevos.filter(t => t.clase === c).map(t => t.tipo))].sort((a, b) => piezasDeLibro(l).indexOf(a) - piezasDeLibro(l).indexOf(b));
+  return { textos: uno("texto"), imagenes: uno("imagen") };
+}
+const puedeReeditar = l => !!driveId(l.pdf) || MANUALES.includes(l.estado);
+function siguienteEdicion(ed) {
+  ed = String(ed || "").trim();
+  if (/v\s*\d+/i.test(ed)) return ed.replace(/v\s*(\d+)/i, (m, n) => "v" + (Number(n) + 1));
+  return ed ? ed + " · v2" : "v2";
+}
+function avisoReedicion(l) {
+  const c = cambiosDesdeEdicion(l), n = c.textos.length + c.imagenes.length;
+  if (!n) return "";
+  const lista = [c.textos.length ? "textos: " + c.textos.join(", ") : "", c.imagenes.length ? "imágenes: " + c.imagenes.join(", ") : ""].filter(Boolean).join(" · ");
+  return `<section class="reedicion-aviso"><span class="re-ico">⚠️</span><div><b>Hay cambios desde la última edición</b>${l.edicion ? ` («${esc(l.edicion)}», ${esc(fechaCorta(l.pdf_fecha))})` : ` (${esc(fechaCorta(l.pdf_fecha))})`}<p>El PDF ya no recoge ${n === 1 ? "este cambio" : `estos ${n} cambios`}: ${esc(lista)}.</p></div><button class="b peq" data-reeditar="1">↻ Reeditar</button></section>`;
+}
+function encargoReedicion(l) {
+  const r = reedicionDe(l); if (!r) return "";
+  const ant = r.pdf ? `https://drive.google.com/file/d/${driveId(r.pdf)}/view` : "";
+  const lista = [r.textos && r.textos.length ? "- Textos cambiados: " + r.textos.join(", ") : "", r.imagenes && r.imagenes.length ? "- Imágenes cambiadas: " + r.imagenes.join(", ") : ""].filter(Boolean).join("\n");
+  return `
+
+REEDICIÓN: esta es la edición «${r.nueva}». La anterior es «${r.anterior || "primera edición"}»${r.fecha ? ` (maquetada el ${fechaCorta(r.fecha)})` : ""}${ant ? `: ${ant}` : ""}.
+${lista ? "Cambios desde la edición anterior (son las filas de textos con fecha posterior):\n" + lista : "No hay registro de qué cambió: compara los textos y las imágenes de la Sheet con el PDF anterior y dime qué cambia antes de maquetar."}${r.nota ? "\nNota del autor: " + r.nota : ""}
+- Mantén el formato, el estilo y el diseño de la edición anterior: rehaz solo lo necesario (paginación, índice, marcadores y referencias internas).
+- Actualiza la página de copyright con la nueva edición y la fecha.
+- No borres el PDF de la edición anterior en Drive: sube el nuevo como archivo aparte y dame su enlace.`;
+}
+function reeditarLibro(l) {
+  const c = cambiosDesdeEdicion(l), nueva = siguienteEdicion(l.edicion), m = $("#modal");
+  const lista = [...c.textos.map(x => "📝 " + x), ...c.imagenes.map(x => "🖼️ " + x)];
+  m.innerHTML = `<div class="modal-caja reeditar"><button class="cerrar" aria-label="Cerrar">×</button>
+    <p class="eyebrow">${esc(l.titulo)}</p><h2>↻ Reeditar el libro</h2>
+    ${lista.length ? `<div class="reedicion-aviso"><span class="re-ico">⚠️</span><div><b>Cambios desde la edición ${esc(l.edicion ? "«" + l.edicion + "»" : "anterior")}${l.pdf_fecha ? " · " + esc(fechaCorta(l.pdf_fecha)) : ""}</b><ul>${lista.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div></div>`
+      : `<p class="nota">${l.pdf_fecha ? "No veo cambios en textos ni imágenes desde el último PDF." : "Este PDF se guardó antes de que la app registrara las fechas, así que no sé qué ha cambiado: Claude lo comparará con el PDF anterior."} Puedes reeditar igualmente.</p>`}
+    <p><b>Al reeditar:</b></p>
+    <ol class="re-pasos"><li>La edición pasa a <b>«${esc(nueva)}»</b> (puedes cambiar el nombre abajo).</li><li>El PDF actual se guarda como edición anterior: sigue en Drive y en el historial.</li><li>El libro vuelve a <b>Maquetando</b>${MANUALES.includes(l.estado) ? ` (ahora está «${esc(l.estado)}»)` : ""}.</li><li>Se copia el encargo de reedición, con la lista de cambios, para pegarlo en el hilo del libro en Claude.</li></ol>
+    <label>Nombre de la nueva edición<input id="reNueva" value="${esc(nueva)}"></label>
+    <label>¿Algo más que deba saber Claude? (opcional)<textarea id="reNota" placeholder="Por ejemplo: he corregido erratas del capítulo 3 y cambiado la dedicatoria"></textarea></label>
+    <p class="reparto-pie"><button class="b grande" id="reOk">↻ Reeditar y copiar encargo</button> <button class="b b2" id="reNo">Cancelar</button></p></div>`;
+  m.classList.add("abierto");
+  const cerrar = () => { m.classList.remove("abierto"); m.onclick = null; };
+  m.querySelector(".cerrar").onclick = cerrar; $("#reNo").onclick = cerrar; m.onclick = e => { if (e.target === m) cerrar(); };
+  $("#reOk").onclick = async () => {
+    const nv = $("#reNueva").value.trim() || nueva;
+    const r = { nueva: nv, anterior: l.edicion || "", pdf: l.pdf || "", fecha: l.pdf_fecha || "", textos: c.textos, imagenes: c.imagenes, nota: $("#reNota").value.trim() };
+    const hist = [...edicionesDe(l), { edicion: l.edicion || "", pdf: l.pdf || "", fecha: l.pdf_fecha || "" }].filter(x => x.pdf || x.edicion);
+    // Las piezas de un libro terminado cuentan como hechas: se fijan para que al quitar «Terminado» no vuelvan a «pendiente»
+    const pr = progreso(l), st = { ...leerPiezas(l) }; pr.piezas.forEach(x => st[x] = pr.de(x));
+    const n = { ...l, edicion: nv, pdf: "", pdf_fecha: "", ediciones: JSON.stringify(hist), reedicion: JSON.stringify(r), piezas_estado: JSON.stringify(st), estado: "" };
+    n.estado = situacion(n).estado;
+    try { await navigator.clipboard.writeText(encargoMaquetacion(n)); } catch {}
+    await guardar("libros", n, true); cerrar();
+    toast(`Edición «${nv}» abierta. Encargo copiado: pégalo en el hilo de este libro`); render();
+  };
 }
 async function quitarImagenPieza(l, pieza) {
   const id = idImagen(l, pieza); DB.textos = DB.textos.filter(t => t.id !== id); guardarLocal();
@@ -658,7 +723,7 @@ function tarjetaLibro(x) {
   const p = progreso(x);
   return `<article class="tlibro" data-abrir="${x.id}">${portada(x)}
     <div class="t-info"><h4>${esc(x.titulo)}</h4><p>${esc(x.destinatario || "")}</p>
-    <div class="t-meta"><span class="estado e-${esc((x.estado || "Idea").replace(/\s/g, "-"))}">${esc(x.estado || "Idea")}</span>${x.edicion ? `<span class="tag">${esc(x.edicion)}</span>` : ""}</div>
+    <div class="t-meta"><span class="estado e-${esc((x.estado || "Idea").replace(/\s/g, "-"))}">${esc(x.estado || "Idea")}</span>${x.edicion ? `<span class="tag">${esc(x.edicion)}</span>` : ""}${(() => { const c = cambiosDesdeEdicion(x); return c.textos.length + c.imagenes.length ? `<span class="tag tag-re" title="Hay cambios posteriores al PDF">⚠️ cambios sin reeditar</span>` : ""; })()}</div>
     ${barra(p.pct)}<small>${p.hechas} de ${p.total} piezas</small></div></article>`;
 }
 function abrirLibro(id) { LIBRO = id; TAB = "catalogo"; editando = {}; render(); scrollTo(0, 0); }
@@ -810,7 +875,7 @@ async function guiaAccion(l, c) {
   if (c === "guardar-criterio" || c === "guardar-pdf") {
     const v = $("#guiaCampo").value.trim(); if (!v) return toast("Pega primero el texto");
     if (c === "guardar-pdf" && !driveId(v)) return toast("Ese enlace no parece de Drive. Cópialo desde «Compartir» en Drive.");
-    await guardar("libros", { ...la, [c === "guardar-pdf" ? "pdf" : "criterio"]: v }); toast("Guardado. ¡Paso hecho!"); GUIA_UI.ver = null; return render();
+    await guardar("libros", c === "guardar-pdf" ? conPdf(la, v) : { ...la, criterio: v }); toast("Guardado. ¡Paso hecho!"); GUIA_UI.ver = null; return render();
   }
   if (c === "hecho") { await guardarGuia(la, { [paso.id]: true }); GUIA_UI.ver = null; return render(); }
   if (c === "despues") { const g = guiaDe(la); await guardarGuia(la, { saltados: [...new Set([...(g.saltados || []), paso.id])] }); GUIA_UI.ver = null; return render(); }
@@ -960,7 +1025,7 @@ function formLibroEventos() {
   $("[name=tipo]").onchange = e => { const t = TIPOS_LIBRO[e.target.value]; const f = $("#f");
     f.destinatario.value = t.destinatario; f.formato.value = t.formato; f.estilo.value = t.estilo; f.capitulos.value = t.capitulos;
     $("#cierre").innerHTML = "<b>Criterio editorial:</b> " + esc(t.cierre); };
-  $("#f").onsubmit = async e => { e.preventDefault(); const f = leer(e.target); await guardar("libros", { ...l, ...f, capitulos: Number(f.capitulos) || "", titulo_auto: f.titulo === l.titulo ? (l.titulo_auto || "") : "" }); volver(); };
+  $("#f").onsubmit = async e => { e.preventDefault(); const f = leer(e.target); await guardar("libros", { ...conPdf(l, f.pdf), ...f, capitulos: Number(f.capitulos) || "", titulo_auto: f.titulo === l.titulo ? (l.titulo_auto || "") : "" }); volver(); };
 }
 
 // ---------- Ficha del libro ----------
@@ -987,8 +1052,10 @@ function vistaLibro(l) {
       </div>
       ${(() => { const si = situacion(l), k = ESTADOS.indexOf(si.estado); return `<div class="camino">${ESTADOS.map((e, j) => `<span class="${j < k ? "hecho" : j === k ? "on" : ""}">${j < k ? "✓ " : ""}${esc(e)}</span>`).join("")}</div>
 `; })()}
-      <p class="acciones"><button class="b grande" id="leer">${ico("catalogo")}${driveId(l.pdf) ? "Leer" : "Ver el libro"}</button> <button class="b b2" id="subirImgs">${ico("imagenes")}Subir imágenes o zip</button>${piezasDeLibro(l).some(p => p !== "Portada" && imagenPieza(l, p)) ? ` <button class="b b2" id="ordenImgs">${ico("imagenes")}Revisar imágenes</button>` : ""}<input type="file" id="fileImgs" accept="image/*,.zip,application/zip" multiple hidden> <button class="b b2" id="editar">Editar datos</button> <button class="b del" id="borrarL">Borrar</button></p>
+      <p class="acciones"><button class="b grande" id="leer">${ico("catalogo")}${driveId(l.pdf) ? "Leer" : "Ver el libro"}</button> <button class="b b2" id="subirImgs">${ico("imagenes")}Subir imágenes o zip</button>${piezasDeLibro(l).some(p => p !== "Portada" && imagenPieza(l, p)) ? ` <button class="b b2" id="ordenImgs">${ico("imagenes")}Revisar imágenes</button>` : ""}<input type="file" id="fileImgs" accept="image/*,.zip,application/zip" multiple hidden> <button class="b b2" id="editar">Editar datos</button>${puedeReeditar(l) ? ` <button class="b b2" data-reeditar="1" title="Crear una nueva edición tras cambiar textos o imágenes">↻ Reeditar</button>` : ""} <button class="b del" id="borrarL">Borrar</button></p>
+      ${reedicionDe(l) ? `<p class="re-pend">↻ Reedición «${esc(reedicionDe(l).nueva)}» en marcha: pega en el hilo del libro el encargo de maquetación y, cuando tengas el PDF nuevo, guarda su enlace.</p>` : ""}${edicionesDe(l).length ? `<p class="re-hist">Ediciones anteriores: ${edicionesDe(l).map(e => driveId(e.pdf) ? `<a href="https://drive.google.com/file/d/${driveId(e.pdf)}/view" target="_blank" rel="noopener">${esc(e.edicion || "primera")}</a>` : esc(e.edicion || "primera")).join(" · ")}</p>` : ""}
     </div></section>
+  ${avisoReedicion(l)}
   ${guiada ? "" : queHacerAhora(l, situacion(l))}
   ${(() => { const ids = ideasDe(l), pend = ids.filter(i => !i.integrada).length; return `<section class="panel idea-panel"><div class="sec-tit"><h3>La idea</h3>${ids.length ? `<span class="muted">${ids.length} idea${ids.length > 1 ? "s" : ""} añadida${ids.length > 1 ? "s" : ""}</span>` : ""}</div>
     <p>${esc(l.sinopsis || "")}</p>
@@ -1028,6 +1095,7 @@ function libroEventos() {
   const em = $("#encMaq"); if (em) em.onclick = () => { navigator.clipboard.writeText(encargoMaquetacion(l)); toast("Encargo copiado: pégalo en el hilo de este libro"); };
   $("#fileImgs").onchange = e => subirImagenesLibro(l, e.target);
   const oim = $("#ordenImgs"); if (oim) oim.onclick = () => ordenarImagenes(l);
+  $("#main").querySelectorAll("[data-reeditar]").forEach(b => b.onclick = () => reeditarLibro(l));
   $("#editar").onclick = () => { editando.libros = l; LIBRO = null; render(); scrollTo(0, 0); };
   $("#borrarL").onclick = async () => { if (!confirm("¿Borrar este libro?")) return; DB.libros = DB.libros.filter(x => x.id !== l.id); guardarLocal(); LIBRO = null; render(); if (API) try { await api({ action: "delete", tabla: "libros", id: l.id }); } catch (e) { estado("Error al borrar", "err"); } };
   $("#main").querySelectorAll("[data-estado]").forEach(b => b.onclick = async () => { const n = { ...l, estado: b.dataset.estado }; if (!n.estado) n.estado = situacion({ ...l, estado: "" }).estado; await guardar("libros", n); render(); });
@@ -1718,7 +1786,7 @@ async function instalar() { if (!INSTALAR) return; INSTALAR.prompt(); await INST
 if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 
 // ---------- actualizaciones: nueva versión de la app y datos frescos de la Sheet ----------
-const APP_V = "50"; // súbelo junto con version.json en cada publicación
+const APP_V = "51"; // súbelo junto con version.json en cada publicación
 async function comprobarVersion() {
   try {
     const j = await (await fetch("version.json?t=" + Date.now(), { cache: "no-store" })).json();
