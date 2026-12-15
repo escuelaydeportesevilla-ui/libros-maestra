@@ -130,7 +130,8 @@ window.piezasDeLibro = function (libro) {
   const rango = x => [/^Epílogo|^Conclusi/i, /^Anexo/i, /^Glosario/i, /^Solucionario/i].findIndex(r => r.test(x)), puestos = [];
   extra.filter(x => !out.includes(x)).forEach(x => {
     let k;
-    if (/^(Dedicatoria|Agradecimientos|Cita)/i.test(x)) { k = out.indexOf("Página de copyright") + 1 || out.findIndex(y => /^Prólogo|^Índice/.test(y)); if (k < 0) k = 0; }
+    if (/^Introducci[oó]n.*\bparte\b/i.test(x)) { k = out.findIndex(y => /^(Capítulo|Módulo|Unidad) \d+$/.test(y)); if (k < 0) k = out.length; }
+    else if (/^(Dedicatoria|Agradecimientos|Cita)/i.test(x)) { k = out.indexOf("Página de copyright") + 1 || out.findIndex(y => /^Prólogo|^Índice/.test(y)); if (k < 0) k = 0; }
     else if (/^(Epílogo|Conclusi|Anexo|Glosario|Solucionario)/i.test(x) && ultimoCap() >= 0) { k = ultimoCap() + 1 + puestos.filter(r => r <= rango(x)).length; puestos.push(rango(x)); }
     else { k = out.findIndex(y => /^Perfil profesional/.test(y)); if (k < 0) k = out.length; }
     out.splice(k, 0, x);

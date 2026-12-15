@@ -559,3 +559,12 @@ textarea.guia-campo{min-height:110px}
 .reeditar input, .reeditar textarea { width: 100%; }
 .re-pasos { margin: 4px 0 10px; padding-left: 20px; }
 .re-pasos li { margin: 3px 0; }
+
+/* Avisos de revisión de piezas */
+.pe-avisos { background: #fff6e0; border: 1px solid #f0c56a; border-left: 5px solid #e0a52a; border-radius: 12px; padding: 10px 14px; margin: 10px 0; font-size: .92rem; }
+.pe-avisos ul { margin: 6px 0 0; padding-left: 18px; }
+.pe-avisos li { margin: 2px 0; }
+.pe-opciones { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin-top: 10px; }
+.pe-op { background: #fff; border-radius: 10px; padding: 10px; border: 1px solid #eadcb8; display: flex; flex-direction: column; gap: 6px; }
+.pe-op p { margin: 0; font-size: .88rem; white-space: pre-line; flex: 1; }
+.pieza.con-aviso { box-shadow: inset 0 0 0 2px #f0c56a; }

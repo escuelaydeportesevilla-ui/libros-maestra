@@ -12,6 +12,7 @@ function doPost(e) {
     if (req.action === "all") out.data = leerTodo();
     else if (req.action === "save") guardarFila(req.tabla, req.obj);
     else if (req.action === "delete") borrarFila(req.tabla, req.id);
+    else if (req.action === "hd") out.id = guardarHD(req);
     else if (req.action === "bulk") TABLAS.forEach(t => reemplazar(t, req.data[t] || []));
     else throw new Error("Acción desconocida");
     return json(out);
@@ -70,4 +71,18 @@ function reemplazar(t, filas) {
   sh.clearContents();
   sh.getRange(1, 1, 1, claves.length).setValues([claves]).setFontWeight("bold");
   if (filas.length) sh.getRange(2, 1, filas.length, claves.length).setValues(filas.map(o => claves.map(k => o[k] ?? "")));
+}
+
+// Originales de las imágenes en alta resolución: Drive › «Gestor de Libros · Imágenes HD» › título del libro.
+// Si ya hay un archivo con ese nombre (se cambió la imagen de una pieza), el anterior va a la papelera.
+function carpetaHD(nombre, padre) {
+  const it = padre ? padre.getFoldersByName(nombre) : DriveApp.getFoldersByName(nombre);
+  return it.hasNext() ? it.next() : (padre ? padre.createFolder(nombre) : DriveApp.createFolder(nombre));
+}
+function guardarHD(req) {
+  const dir = carpetaHD(req.carpeta || "Sin libro", carpetaHD("Gestor de Libros · Imágenes HD"));
+  const viejos = dir.getFilesByName(req.nombre);
+  while (viejos.hasNext()) viejos.next().setTrashed(true);
+  const blob = Utilities.newBlob(Utilities.base64Decode(req.datos), req.tipo || "image/jpeg", req.nombre);
+  return dir.createFile(blob).getId();
 }

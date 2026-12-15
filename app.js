@@ -228,7 +228,26 @@ const imgDe = t => t ? (t.contenido || "") + (t.contenido2 || "") : "";
 const imagenPieza = (l, pieza) => pieza === "Portada" ? portadaImg(l) : imgDe(DB.textos.find(t => t.id === idImagen(l, pieza)));
 async function subirImagenPieza(l, pieza, file) {
   const img = await reducirImagen(file, pieza === "Portada" ? 300 : 900, pieza === "Portada" ? 45000 : 90000);
-  await guardar("textos", { id: idImagen(l, pieza), libro: l.id, saga: l.saga || "", nino: "", tipo: pieza, clase: pieza === "Portada" ? "portada" : "imagen", titulo: `Imagen · ${pieza}`, ...partirImg(img), fecha: new Date().toISOString() });
+  const previo = DB.textos.find(t => t.id === idImagen(l, pieza)) || {};
+  const hd = await subirHD(l, pieza, file);
+  await guardar("textos", { ...previo, id: previo.id || idImagen(l, pieza), libro: l.id, saga: l.saga || "", nino: "", tipo: pieza, clase: pieza === "Portada" ? "portada" : "imagen", titulo: `Imagen · ${pieza}`, ...partirImg(img), hd: hd || "", fecha: new Date().toISOString() });
+}
+// El original en alta resolución (hasta 3000 px) va a Drive, carpeta «Gestor de Libros · Imágenes HD» / título del libro, a través del
+// Apps Script (acción «hd»). La Sheet solo guarda la copia de 900 px para la app y el id del original (columna hd).
+// Si el Apps Script aún no tiene la acción «hd», se avisa una vez y la imagen se guarda igual, solo reducida.
+let HD_NO = false;
+const hdDe = (l, pieza) => (DB.textos.find(t => pieza === "Portada" ? t.clase === "portada" && t.libro === l.id : t.id === idImagen(l, pieza)) || {}).hd || "";
+async function subirHD(l, pieza, file) {
+  if (!API || HD_NO) return "";
+  try {
+    const datos = await reducirImagen(file, 3000, 1e9, .92);
+    const nombre = archivoDe(pieza).replace(/\.png$/, ".jpg");
+    const r = await api({ action: "hd", carpeta: String(l.titulo || l.id).slice(0, 80), nombre, tipo: "image/jpeg", datos: datos.split(",")[1] });
+    return r.id || "";
+  } catch (e) {
+    if (/desconocida/i.test(String(e))) { HD_NO = true; toast("Imagen guardada solo reducida: para guardar también el original en Drive, actualiza el Apps Script (Ajustes → Guardar los originales…)"); }
+    return "";
+  }
 }
 // Subida en bloque: la app reparte las imágenes por su nombre (portada, contraportada, modulo_3, cap-02, 05…) y el resto en orden
 const norm = x => String(x).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
@@ -291,13 +310,13 @@ function ordenarImagenes(l) {
     if (dup) return toast(`Hay dos imágenes en «${dup}»`);
     if (!cambios.length) return cerrar();
     const b = $("#ordGuardar"); b.disabled = true; b.textContent = "Guardando…";
-    const datos = Object.fromEntries(cambios.map(c => [c.de, imagenPieza(l, c.de)]));
+    const datos = Object.fromEntries(cambios.map(c => [c.de, imagenPieza(l, c.de)])), hds = Object.fromEntries(cambios.map(c => [c.de, hdDe(l, c.de)]));
     const destinos = new Set(cambios.map(c => c.a).filter(Boolean));
     for (const c of cambios) if (!destinos.has(c.de)) await quitarImagenPieza(l, c.de);
     for (const c of cambios.filter(c => c.a)) {
       const img = datos[c.de], id = idImagen(l, c.a);
-      if (c.a === "Portada") { const pt = DB.textos.find(t => t.clase === "portada" && t.libro === l.id); await guardar("textos", { ...(pt || { id: "pt_" + l.id, libro: l.id, saga: l.saga || "", nino: "", tipo: "Portada", clase: "portada", titulo: "Imagen · Portada" }), ...partirImg(img), fecha: new Date().toISOString() }, true); }
-      else await guardar("textos", { id, libro: l.id, saga: l.saga || "", nino: "", tipo: c.a, clase: "imagen", titulo: `Imagen · ${c.a}`, ...partirImg(img), fecha: new Date().toISOString() }, true);
+      if (c.a === "Portada") { const pt = DB.textos.find(t => t.clase === "portada" && t.libro === l.id); await guardar("textos", { ...(pt || { id: "pt_" + l.id, libro: l.id, saga: l.saga || "", nino: "", tipo: "Portada", clase: "portada", titulo: "Imagen · Portada" }), ...partirImg(img), hd: hds[c.de] || "", fecha: new Date().toISOString() }, true); }
+      else await guardar("textos", { id, libro: l.id, saga: l.saga || "", nino: "", tipo: c.a, clase: "imagen", titulo: `Imagen · ${c.a}`, ...partirImg(img), hd: hds[c.de] || "", fecha: new Date().toISOString() }, true);
     }
     toast(`${cambios.length} imágenes recolocadas`); cerrar();
   };
@@ -617,15 +636,19 @@ Propón, en este orden:
 No escribas aún las piezas: espera mi visto bueno.`;
 }
 function encargoMaquetacion(l) {
-  const piezas = piezasDeLibro(l), con = piezas.filter(p => imagenPieza(l, p));
+  const piezas = piezasDeLibro(l), con = piezas.filter(p => imagenPieza(l, p)), conHD = con.filter(p => hdDe(l, p)), sinHD = con.filter(p => !hdDe(l, p));
+  const g = estadoDe("ig_" + l.id), esc0 = {}; (g.salida || []).forEach(x => esc0[x.titulo] = x.escena);
   return `MAQUETAR EL LIBRO «${l.titulo}»${l.lema ? ` — ${l.lema}` : ""}
 
-Los textos están en la Sheet «Libros Infantiles · Maestra», pestaña textos, filas con libro = ${l.id} (clase «texto»; usa la más reciente de cada pieza). Las imágenes de la app son copias reducidas: te adjunto en este hilo los originales en alta resolución (zip), con nombres portada.png, contraportada.png, modulo_1.png…
+Los textos están en la Sheet «Libros Infantiles · Maestra», pestaña textos, filas con libro = ${l.id} (clase «texto»; usa la más reciente de cada pieza).
+IMÁGENES: ${conHD.length ? `los originales en alta resolución están en Google Drive, carpeta «Gestor de Libros · Imágenes HD» / «${String(l.titulo).slice(0, 80)}». Ids por pieza:\n${conHD.map(p => `- ${p}: ${hdDe(l, p)}`).join("\n")}` : "no hay originales en alta guardados desde la app."}${sinHD.length ? `\nDe ${sinHD.join(", ")} solo hay la copia reducida de la app (columna contenido + contenido2 de su fila «imagen», ~900 px). Si no te paso el original, úsala y avísame de qué páginas quedarán con poca resolución para imprenta; no esperes un zip.` : ""}
+Antes de maquetar, MIRA cada imagen y comprueba que corresponde a su pieza${Object.keys(esc0).length ? " (escena que se pidió para cada una, abajo)" : ""}. Si alguna no encaja (otra escena, una foto ajena al libro, una imagen con texto o rótulos dentro), no la uses: dímelo y la cambio.${Object.keys(esc0).length ? "\n" + con.filter(p => esc0[p]).map(p => `- ${p}: ${esc0[p].slice(0, 160)}`).join("\n") : ""}
 
 Formato: ${FORMATOS[l.formato] || l.formato}. Estilo de página: ${ESTILOS_PAGINA[l.estilo] || l.estilo}.
 Diseño editorial y descanso visual:
 ${PREMISAS.diseno.map(p => "- " + p).join("\n")}
-Orden de las piezas: ${piezas.join(" · ")}.
+Orden de las piezas: ${piezas.join(" · ")}.${piezas.some(p => /^Introducci[oó]n.*parte/i.test(p)) ? "\nCada «Introducción · Parte N» va justo tras la portadilla de su parte, antes de su primer capítulo." : ""}
+Antes de maquetar, revisa: la Dedicatoria debe tener una sola opción; la página de copyright no puede llevar huecos entre [corchetes]; en cada capítulo, «🛠️ En la práctica» y «📌 Para llevar» al final y en ese orden. Si algo falla, dímelo antes de seguir.
 Piezas con imagen en la app: ${con.length ? con.join(", ") : "ninguna"}.
 
 PDF NAVEGABLE (autoguiado), en los dos PDF:
@@ -635,7 +658,7 @@ PDF NAVEGABLE (autoguiado), en los dos PDF:
 - Referencias internas clicables («ver Módulo 3», «ver Anexo», «ver Solucionario») y enlaces web activos (BOE, BOJA…).
 - En el de imprenta, los enlaces no deben verse como botones ni cambiar el diseño impreso.
 
-Quiero dos PDF: uno de lectura (comprimido, para la app) y otro de imprenta (interior y cubiertas por separado, según los requisitos de 360imprimir). Sube el de lectura a la carpeta de Drive «Gestor de Libros · PDF» y dame su enlace para pegarlo en la app (Editar datos → Enlace al PDF).${encargoReedicion(l)}`;
+Quiero dos PDF: uno de lectura (comprimido, para la app) y otro de imprenta (interior y cubiertas por separado; para Amazon KDP o 360imprimir, según te diga). Sube el de lectura a la carpeta de Drive «Gestor de Libros · PDF» y dame su enlace para pegarlo en la app (Editar datos → Enlace al PDF).${encargoReedicion(l)}`;
 }
 // ---------- Reedición: cambios posteriores al último PDF maquetado ----------
 // libros.pdf_fecha = cuándo se guardó el enlace del PDF; libros.ediciones = historial [{edicion, pdf, fecha}]; libros.reedicion = cambios pendientes de maquetar
@@ -1066,8 +1089,10 @@ function vistaLibro(l) {
   </section>`; })()}
   <section class="panel"><div class="sec-tit"><h3>Avance · ${p.pct}%</h3><span class="muted">${p.hechas} de ${p.total} piezas</span></div>${barra(p.pct)}
     ${guiada ? "" : siguientes.length ? `<div class="siguientes"><p class="paso">Siguiente por hacer</p>${siguientes.map(x => `<div class="sig"><span>${esc(x)}</span><button class="b peq" data-pz="${esc(x)}">${ico("texto")}Abrir</button></div>`).join("")}</div>` : `<p class="nota">¡Todas las piezas terminadas! 🎉</p>`}
+    ${(() => { const rv = p.piezas.map(x => ({ x, av: revisarPieza(l, x, (textoPieza(l, x) || {}).contenido) })).filter(r => r.av.length);
+      return rv.length ? `<div class="pe-avisos ficha-avisos">⚠️ <b>Revisa antes de maquetar</b><ul>${rv.map(r => `<li><button class="link" data-pz="${esc(r.x)}">${esc(r.x)}</button>: ${esc(r.av.join(" · "))}</li>`).join("")}</ul></div>` : ""; })()}
     <p class="paso">Todas las piezas <span class="muted">· pulsa una para abrirla</span></p>
-    <div class="piezas">${p.piezas.map(x => { const s = p.de(x), tx = textoPieza(l, x); return `<button class="pieza ${s.replace(" ", "-")}" data-pz="${esc(x)}"><i></i>${esc(x)}<small>${s}${tx ? " · " + palabras(tx.contenido) + " palabras" : ""}${imagenPieza(l, x) ? " · con imagen" : ""}</small></button>`; }).join("")}</div>
+    <div class="piezas">${p.piezas.map(x => { const s = p.de(x), tx = textoPieza(l, x); return `<button class="pieza ${s.replace(" ", "-")}${tx && revisarPieza(l, x, tx.contenido).length ? " con-aviso" : ""}" data-pz="${esc(x)}"><i></i>${esc(x)}${tx && revisarPieza(l, x, tx.contenido).length ? " ⚠️" : ""}<small>${s}${tx ? " · " + palabras(tx.contenido) + " palabras" : ""}${imagenPieza(l, x) ? " · con imagen" : ""}</small></button>`; }).join("")}</div>
     <form class="anadir-pieza" id="anadirPieza"><input name="pieza" placeholder="¿Falta alguna pieza? Por ejemplo: Anexo de juegos, Epílogo…"><button class="b b2 peq">+ Añadir pieza</button></form>
   </section>
   <section class="panel nota-ed"><b>Criterio editorial del tipo</b><p>${esc(t.cierre)}</p>
@@ -1121,9 +1146,14 @@ const PAUTAS_PIEZA = [
 3. ${infantil(t) ? "Edad recomendada." : "A quién va dirigido, en una línea."}
 4. Una nota breve sobre el autor (30-40 palabras)${a.nombre ? `, ${a.nombre}` : ""}.
 Entrega una versión final lista para maquetar y una alternativa más corta (60-80 palabras).`],
-  [/^Página de copyright/, (l, t, a) => `Redacta la página de créditos y copyright: título, © 2026 ${a.nombre || "del autor"}, edición, aviso de derechos reservados en español de España, créditos de ilustración y maquetación, y huecos marcados para ISBN y depósito legal.`],
-  [/^Prólogo/, () => "Escribe el prólogo (300-500 palabras) dirigido a este destinatario, con un tono adecuado a su edad o perfil. Explica por qué existe el libro y cómo sacarle partido, sin destripar el contenido."],
-  [/^Dedicatoria/, () => "Propón 3 dedicatorias: cariñosas, algo bobitas, que inviten a pensar. Añade una versión general para la edición comercial, sin nombres reales."],
+  [/^Página de copyright/, (l, t, a) => `Redacta la página de créditos y copyright, lista para imprimir: título, © ${new Date().getFullYear()} ${a.nombre || "del autor"}, edición${l.edicion ? ` (${l.edicion})` : ""} y fecha, aviso de derechos reservados en español de España y crédito de las ilustraciones. Se publica en Amazon KDP: «Independently published» y el ISBN gratuito de KDP. NO dejes huecos entre corchetes ([ISBN], [Depósito legal], [Maquetación], [Contacto]…): un dato que no se conoce no se pone; si falta el ISBN, omite esa línea. Sin depósito legal ni CEDRO.`],
+  [/^Prólogo/, () => `Escribe el prólogo dirigido a este destinatario, con un tono adecuado a su edad o perfil: por qué existe el libro y cómo sacarle partido, sin destripar el contenido.
+- Máximo unas 500 palabras.
+- Una sola sección «Cómo está organizado este libro» (no la repitas ni la dupliques con otro título).
+- Si explicas los iconos del libro, hazlo con una lista sencilla («- 🔑 Apunte técnico: …»), nunca con encabezados que empiecen por emoji: en la maqueta se convertirían en recuadros.
+- No repitas el título del libro ni pongas otro «Prólogo» como encabezado dentro del texto.`],
+  [/^Dedicatoria/, () => "Propón 3 dedicatorias: cariñosas, algo bobitas, que inviten a pensar, más una versión general para la edición comercial, sin nombres reales. Numéralas como «Opción 1», «Opción 2»… El autor elegirá UNA: en la app solo se guarda la elegida."],
+  [/^Introducci[oó]n.*\bparte\b/i, (l, t, a, pz) => `Escribe la introducción de ${pz.replace(/^Introducci[oó]n\s*(de la|a la|·|:|-)?\s*/i, "la ").replace(/^la parte/i, "la Parte")}: 150-300 palabras que presentan lo que contiene esta parte, cómo leerla y, si los hay, quién es quién (personajes o perfiles que aparecen). Va justo después de la portadilla de la parte y antes de su primer capítulo: no la metas dentro de ningún capítulo ni le pongas título de capítulo. Empieza con la línea «*PARTE N · Título de la parte*».`],
   [/^Índice/, () => "Propón el índice completo con títulos atractivos y claros para cada capítulo, módulo o unidad, y una línea de qué trata cada uno."],
   [/^Marco normativo/, () => "Redacta un marco normativo básico y accesible: lista corta de normas, leyes, decretos o protocolos aplicables en España (y en la comunidad autónoma si procede), con su nombre oficial, año, enlace oficial (BOE o boletín autonómico) y una frase sencilla de qué regula. Si es un curso reglado, indica los módulos obligatorios que fija la norma. Marca claramente cualquier dato que deba verificarse."],
   [/^Bibliografía/, () => "Propón una bibliografía básica de 8-12 referencias reales y accesibles (libros, guías oficiales, webs institucionales) en formato APA 7. No inventes referencias: si no estás seguro de una, no la incluyas."],
@@ -1133,7 +1163,11 @@ Entrega una versión final lista para maquetar y una alternativa más corta (60-
   [/^Preguntas para pensar/, () => "Escribe 8 «Preguntas para pensar» sobre el libro. Cada una con una nota del personaje sabio, adaptada a la edad, que no da la respuesta sino otra forma de verlo."],
   [/^Actividades en familia/, () => "Propón 8 actividades sencillas para hacer en familia, relacionadas con el deporte, el juego o el tiempo libre, con material, duración y qué se trabaja."],
   [/^Perfil profesional/, () => "Redacta la página «Sobre el autor» (120-180 palabras) a partir de su perfil, en tercera persona, cercana y profesional."],
-  [/^(Capítulo|Módulo|Unidad) \d+/, () => "Escribe esta pieza completa siguiendo el criterio editorial del tipo de libro, con título propio."],
+  [/^(Capítulo|Módulo|Unidad) \d+/, (l, t) => esTecnico(l) ? `Escribe esta pieza completa siguiendo el criterio editorial del tipo de libro, con título propio («## Capítulo N. Título»).
+ESTRUCTURA OBLIGATORIA DEL CIERRE, siempre y en este orden:
+1. «**🛠️ En la práctica**»: una tarea, ficha, juego o pauta para aplicarlo mañana. Nunca falta.
+2. «**📌 Para llevar**»: 3-5 ideas clave en lista. Es LO ÚLTIMO del capítulo: después no va nada más.
+Formato: subtítulos en una línea sola en negrita; las líneas en negrita con emoji (💡, 🛠️, 📌) abren recuadros en la maqueta, así que úsalas solo para eso. Si este capítulo abre una parte, la presentación de la parte no va aquí: va en la pieza «Introducción · Parte N».` : "Escribe esta pieza completa siguiendo el criterio editorial del tipo de libro, con título propio."],
   [/^Prompts de imágenes/, () => "Prepara una lista de 15 escenas para ilustrar (portada, contraportada, una por capítulo y extras), una línea cada una."]
 ];
 function contextoLibro(l) {
@@ -1154,6 +1188,32 @@ CRITERIO EDITORIAL DE ESTE TIPO DE LIBRO: ${t.cierre}
 NUESTRA FORMA DE ESCRIBIR (vale para todos los libros):
 ${premisasDe(l).map(p => "- " + p).join("\n")}${l.criterio ? `\n\nCRITERIO PROPIO DE ESTE LIBRO (manda sobre el anterior si chocan):\n${l.criterio}` : ""}`;
 }
+const esTecnico = l => !["cuento", "juvenil"].includes(l.tipo);
+// Revisión automática de una pieza: avisos que salen en la ficha y en el editor
+function revisarPieza(l, pieza, texto) {
+  const t = String(texto || ""), av = [];
+  if (!t.trim()) return av;
+  if (/^(Capítulo|Módulo|Unidad) \d+$/.test(pieza) && esTecnico(l) && palabras(t) > 300) {
+    const prac = t.search(/^\s*(\*\*|#+\s*)?🛠/mu), llevar = t.search(/^\s*(\*\*|#+\s*)?📌/mu);
+    if (prac < 0) av.push("Falta «🛠️ En la práctica»");
+    if (llevar < 0) av.push("Falta «📌 Para llevar»");
+    if (prac >= 0 && llevar >= 0 && llevar < prac) av.push("«📌 Para llevar» va antes de «🛠️ En la práctica»: tiene que ir al final");
+    else if (llevar >= 0 && /\n\s*(\*\*[^*\n]+\*\*|#{1,4}\s.+)\s*\n/.test(t.slice(llevar + 5))) av.push("Hay contenido después de «📌 Para llevar», que debe ser lo último");
+  }
+  if (/^Dedicatoria/.test(pieza) && opcionesDe(t).length > 1) av.push(`Hay ${opcionesDe(t).length} opciones guardadas: elige una`);
+  if (/^Página de copyright/.test(pieza) && /\[[^\]]{2,40}\]/.test(t)) av.push("Quedan huecos entre corchetes (" + [...new Set(t.match(/\[[^\]]{2,40}\]/g))].slice(0, 3).join(", ") + "): se imprimirían tal cual");
+  if (/^Prólogo/.test(pieza)) {
+    if (palabras(t) > 650) av.push(`El prólogo tiene ${palabras(t)} palabras (máximo unas 500)`);
+    if (/^\s*(\*\*|#+\s*)(💡|📌|🛠|🔑)/mu.test(t)) av.push("Tiene encabezados con emoji: en la maqueta salen como recuadros. La leyenda de iconos, mejor como lista");
+    if ((t.match(/c[oó]mo est[aá] organizado/gi) || []).length > 1) av.push("«Cómo está organizado» aparece repetido");
+  }
+  return av;
+}
+// Opciones numeradas de una dedicatoria («Opción 1…», «**Opción 2 (comercial)**», «### Opción 3»)
+function opcionesDe(texto) {
+  const t = String(texto || ""), re = /^\s*(?:#{1,4}\s*|\*\*)?Opci[oó]n\s*(\d+)[^\n]*$/gim, cab = [...t.matchAll(re)];
+  return cab.map((m, k) => ({ n: m[1], titulo: m[0].replace(/[#*]/g, "").trim(), texto: t.slice(m.index + m[0].length, k + 1 < cab.length ? cab[k + 1].index : t.length).replace(/^\s*-{3,}\s*$/gm, "").trim() }));
+}
 function promptPieza(l, pieza) {
   const t = TIPOS_LIBRO[l.tipo] || TIPOS_LIBRO.cuento, a = DB.autores.find(x => x.id === l.autor) || {};
   const fn = (PAUTAS_PIEZA.find(([re]) => re.test(pieza)) || [, () => "Escribe esta pieza del libro siguiendo el criterio editorial."])[1];
@@ -1161,7 +1221,7 @@ function promptPieza(l, pieza) {
   return `${contextoLibro(l)}
 
 PIEZA A ESCRIBIR: ${pieza}
-${fn(l, t, a)}${ya ? `
+${fn(l, t, a, pieza)}${ya ? `
 
 YA HAY TEXTO DE ESTA PIEZA (${palabras(ya.contenido)} palabras). Continúalo y mejóralo respetando la voz y el estilo del autor; no lo reescribas desde cero salvo que te lo pida. Devuelve la pieza completa:
 «${ya.contenido.slice(0, 8000)}${ya.contenido.length > 8000 ? "…» (sigue en la Sheet, pestaña textos)" : "»"}` : ""}`;
@@ -1431,6 +1491,7 @@ const DIVERSIDAD = "Cast: every person is a clearly different individual — var
 const PLANOS = ["wide establishing shot showing the place", "medium shot at eye level", "close-up on hands and faces", "low-angle shot", "over-the-shoulder view", "high-angle view from above", "candid side view in motion", "two-person close shot with background activity"];
 const planoDe = (i, titulo, estilo) => /^(Portada|Contraportada)/.test(titulo) || /esquema|infografía/.test(estilo) ? "" : ` Framing: ${PLANOS[i % PLANOS.length]}, composition adapted to the topic of this scene.`;
 // Texto de estilo completo para los prompts: técnica + cómo son los personajes + qué evitar
+const SIN_TEXTO = "Absolutely no text in the image: no letters, words, titles, chapter names, captions, signs, banners, labels or watermarks";
 const estiloPrompt = k => { const a = ESTILO_AFINADO[k]; return `${ESTILOS_IMG[k]}${a ? `. ${a[0]}. Avoid: ${a[1]}, generic glossy cartoon look` : ""}. Keep exactly this rendering style for every character`; };
 // Qué es cada estilo, en una línea, para elegir sin leer el prompt en inglés
 const ESTILOS_DESC = {
@@ -1515,7 +1576,7 @@ Formato horizontal (3:2). Sin ningún texto, letra ni marca de agua dentro de la
 
 CÓMO TRABAJAMOS
 1. Genera SOLO la imagen 1 ahora.
-2. Debajo de cada imagen escribe únicamente su nombre de archivo, para que la descargue con ese nombre.
+2. Debajo de cada imagen (fuera de ella, como texto del chat) escribe únicamente su nombre de archivo, para que la descargue con ese nombre.
 3. Cuando yo escriba «sigue», genera la siguiente de la lista sin preguntarme nada más.
 
 LISTA
@@ -1602,14 +1663,14 @@ function loteChatGPT(l) {
 REGLAS PARA TODAS LAS IMÁGENES
 - Estilo (igual en todas): ${estiloPrompt(IMG.estilo)}.
 - Si te adjunto una imagen de referencia, úsala SOLO para copiar la técnica: trazo, color, sombreado y cómo están dibujados los personajes (proporciones, ojos, caras). No copies su contenido ni sus personajes.
-${IMG.ambiente ? `- Ambiente general: ${IMG.ambiente}.\n` : ""}${fijos ? `- Personajes y elementos que se repiten (mantén exactamente su aspecto en todas):\n${fijos.split("\n").map(x => "  · " + x).join("\n")}\n` : ""}- Sin ningún texto, letra, rótulo ni marca de agua dentro de la imagen.
+${IMG.ambiente ? `- Ambiente general: ${IMG.ambiente}.\n` : ""}${fijos ? `- Personajes y elementos que se repiten (mantén exactamente su aspecto en todas):\n${fijos.split("\n").map(x => "  · " + x).join("\n")}\n` : ""}- SIN TEXTO (muy importante): ninguna letra, palabra, título, rótulo, cartel, pancarta ni marca de agua dentro de la imagen. Tampoco el nombre de la pieza: nada de «Epílogo», «Anexos» o «Capítulo 3» escrito en el dibujo. Los títulos los pone la maquetación.
 - Mantén coherencia de estilo, colores y luz entre una imagen y otra; los personajes fijos de la lista, siempre iguales.
 - DIVERSIDAD (muy importante): en cada imagen, personas claramente distintas entre sí y distintas de las de otras imágenes, salvo los personajes fijos. Varía estatura, complexión (delgados, altos, bajos, gorditos, fuertes), forma de la cara (fina, redonda, alargada), tono de piel, pelo, gafas, pecas, aparatos, ropa y complementos. Los monitores y adultos también distintos (edad, complexión, aspecto). Gestos y expresiones propios de lo que está pasando; nada de poses repetidas ni de todos mirando a cámara.
 - VARIEDAD DE COMPOSICIÓN: cambia el plano y el encuadre según la temática de cada escena (general, medio, primer plano, desde arriba, contrapicado, por encima del hombro…). Que no parezcan la misma imagen con otro fondo.
 
 CÓMO TRABAJAMOS
 1. Genera SOLO la imagen 1 ahora.
-2. Debajo de cada imagen escribe únicamente su nombre de archivo (por ejemplo «modulo_3.png») para que la descargue con ese nombre.
+2. Debajo de cada imagen (fuera de ella, como texto del chat) escribe únicamente su nombre de archivo (por ejemplo «modulo_3.png») para que la descargue con ese nombre.
 3. Cuando yo escriba «sigue», genera la siguiente de la lista, sin preguntarme nada más. Si escribo «repite», vuelve a hacer la última con el mismo estilo.
 
 LISTA
@@ -1718,7 +1779,7 @@ VISTAS.imagenes_on = () => {
       const mm = titulo.match(/\[([^\]]+)\]/); // «Capítulo 3 [esquema]: …» cambia el estilo solo en esa imagen
       if (mm) { const k = Object.keys(ESTILOS_IMG).find(e => norm(e).startsWith(norm(mm[1]).trim())); if (k) estilo = k; titulo = titulo.replace(mm[0], "").trim(); }
       const usar = fijos.filter(p => escena.toLowerCase().includes(p.nombre.toLowerCase()));
-      const base0 = `Scene: ${escena}.${IMG.ambiente ? " Setting: " + IMG.ambiente + "." : ""}${usar.length ? " Characters: " + usar.map(p => `${p.nombre}: ${p.aspecto}`).join(". ") + " (keep these recurring characters exactly as described)." : ""} ${/esquema/.test(estilo) ? "" : DIVERSIDAD + "."}${planoDe(i, titulo, estilo)} Style: ${estiloPrompt(estilo)}.`;
+      const base0 = `Scene: ${escena}.${IMG.ambiente ? " Setting: " + IMG.ambiente + "." : ""}${usar.length ? " Characters: " + usar.map(p => `${p.nombre}: ${p.aspecto}`).join(". ") + " (keep these recurring characters exactly as described)." : ""} ${/esquema/.test(estilo) ? "" : DIVERSIDAD + "."}${planoDe(i, titulo, estilo)} Style: ${estiloPrompt(estilo)}.${/esquema|infograf/.test(estilo) ? "" : " " + SIN_TEXTO + "."}`;
       const base = base0, fmt = /^Portada/.test(titulo) ? "2:3" : IMG.formato;
       return { titulo: titulo.trim(), escena, fmt, estilo, archivo: archivoDe(titulo.trim()), texto: IAS[IMG.ia || "chatgpt"][1](base, fmt) };
     });
@@ -1761,6 +1822,8 @@ VISTAS.ajustes = () => `<div class="cabecera"><div><p class="eyebrow">Archivo</p
     <label>URL de la aplicación web de Apps Script<input id="api" value="${esc(API)}" placeholder="https://script.google.com/macros/s/…/exec"></label>
     <button class="b" id="conectar">Guardar y sincronizar</button>
     <p class="muted">La contraseña se pide al entrar. Para cambiarla, edita la línea <code>const CLAVE</code> de Code.gs, crea una versión nueva de la implementación y vuelve a entrar.</p>
+    <details class="ayuda-hd"><summary>Guardar los originales de las imágenes en alta resolución (Drive)</summary>
+      <p class="muted">Desde la versión 52, al subir una imagen la app guarda una copia reducida en la Sheet y el original (hasta 3000 px) en Drive, carpeta «Gestor de Libros · Imágenes HD». Así la maquetación no depende de un zip. Para activarlo, una sola vez: abre la Sheet → Extensiones → Apps Script → pega el Code.gs nuevo (<a href="https://github.com/escuelaydeportesevilla-ui/libros-maestra/blob/main/apps-script/Code.gs" target="_blank" rel="noopener">está aquí</a>) conservando tu línea <code>const CLAVE</code> → Guardar → Implementar → Gestionar implementaciones → lápiz → Versión: nueva → Implementar, y acepta el permiso de Drive. La URL no cambia.</p></details>
   </div>
   <div class="panel"><h3>Instalar la app</h3>
     <p class="muted">En el ordenador (Chrome o Edge): icono de instalar en la barra de direcciones. En Android: menú ⋮ → «Instalar aplicación». En iPhone o iPad (Safari): Compartir → «Añadir a pantalla de inicio».</p>
@@ -1786,7 +1849,7 @@ async function instalar() { if (!INSTALAR) return; INSTALAR.prompt(); await INST
 if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 
 // ---------- actualizaciones: nueva versión de la app y datos frescos de la Sheet ----------
-const APP_V = "51"; // súbelo junto con version.json en cada publicación
+const APP_V = "52"; // súbelo junto con version.json en cada publicación
 async function comprobarVersion() {
   try {
     const j = await (await fetch("version.json?t=" + Date.now(), { cache: "no-store" })).json();
@@ -1829,11 +1892,11 @@ setInterval(comprobarVersion, 5 * 60 * 1000);
 
 
 // ---------- portada: reducir la imagen para guardarla en la Sheet (máx. ~45.000 caracteres por celda) ----------
-function reducirImagen(file, ancho = 300, max = 45000) {
+function reducirImagen(file, ancho = 300, max = 45000, q0 = .82) {
   return new Promise((ok, mal) => {
     const url = URL.createObjectURL(file), im = new Image();
     im.onload = () => {
-      let w = Math.min(ancho, im.width), q = .82, out = "";
+      let w = Math.min(ancho, im.width), q = q0, out = "";
       for (let i = 0; i < 12; i++) {
         const c = document.createElement("canvas"); c.width = w; c.height = Math.round(im.height * w / im.width);
         c.getContext("2d").drawImage(im, 0, 0, c.width, c.height);
@@ -1880,6 +1943,10 @@ function parrafos(texto) {
   while (i < lineas.length) {
     const ln = lineas[i], tr = ln.trim();
     if (!tr) { i++; continue; }
+    // «### 💡 Reflexión» o «💡 Reflexión» en una línea suelta: mismo recuadro que «**💡 Reflexión**»
+    const caja = (/^#{1,4}\s+(💡|📌|🛠)/u.test(tr) || (/^(💡|📌|🛠)/u.test(tr) && tr.length < 90 && !/[.;]$/.test(tr) && !(lineas[i + 1] || "").trim())) ? tr.replace(/^#+\s*/, "").replace(/\*\*/g, "").replace(/:$/, "").trim() : "";
+    if (caja) { i++; const sub = []; while (i < lineas.length && !esCabeceraLec(lineas[i]) && !/^(💡|📌|🛠|🔑)/u.test(lineas[i].trim())) sub.push(lineas[i++]);
+      out.push(`<aside class="reflexion${/^📌/u.test(caja) ? " r-llevar" : /^🛠/u.test(caja) ? " r-practica" : ""}"><p class="reflexion-tit">${enLinea(caja)}</p>${parrafos(sub.join("\n"))}</aside>`); continue; }
     if (/^#{1,4}\s/.test(tr)) { const n = tr.match(/^#+/)[0].length; out.push(`<h${n < 3 ? 3 : 4}>${enLinea(tr.replace(/^#+\s*/, ""))}</h${n < 3 ? 3 : 4}>`); i++; continue; }
     if (/^(-{3,}|\*{3,}|_{3,})$/.test(tr)) { out.push("<hr>"); i++; continue; }
     if (esFila(ln)) {
@@ -1929,6 +1996,11 @@ function abrirLectura(l) {
       const m1 = c.match(/^\s*#{1,3}\s+(.+)\n/); if (m1) { t.titulo = m1[1].replace(/\*\*/g, "").trim().replace(/^(Capítulo|Módulo|Unidad)\s+\d+\s*[.:·–-]\s*/i, ""); c = c.slice(m1[0].length); }
       const m2 = c.match(/^\s*\*\s*(PARTE\b[^*]+)\*\s*\n/i); if (m2) { t.parte = m2[1].trim(); c = c.slice(m2[0].length); }
       t.cuerpo = c; });
+    // «Introducción · Parte II»: va tras la portadilla de esa parte, antes de su primer capítulo, y se lleva la portadilla
+    txt.filter(t => /^Introducci[oó]n.*\bparte\s+([IVXLC\d]+)/i.test(t.tipo)).forEach(t => {
+      const n = t.tipo.match(/\bparte\s+([IVXLC\d]+)/i)[1].toUpperCase(), de = txt.find(x => x !== t && x.parte && new RegExp("^PARTE\\s+" + n + "\\b", "i").test(x.parte));
+      if (!de) return; txt.splice(txt.indexOf(t), 1); txt.splice(txt.indexOf(de), 0, t); if (!t.parte) t.parte = de.parte; de.parte = "";
+    });
     const NUM_TXT = ["", "uno", "dos", "tres", "cuatro", "cinco", "seis", "siete", "ocho", "nueve", "diez", "once", "doce", "trece", "catorce", "quince", "dieciséis", "diecisiete", "dieciocho", "diecinueve", "veinte", "veintiuno", "veintidós", "veintitrés", "veinticuatro", "veinticinco"];
     const etiqueta = t => { const m = t.tipo.match(/^(Capítulo|Módulo|Unidad) (\d+)$/); return m && NUM_TXT[+m[2]] ? `${m[1]} ${NUM_TXT[+m[2]]}` : t.tipo; };
     cuerpo = txt.length ? `<article class="lectura" id="top-lectura">${portadaImg(l) ? `<img class="lectura-portada" src="${esc(portadaImg(l))}" alt="">` : ""}<h1>${esc(l.titulo)}</h1>${l.lema ? `<p class="lema">${esc(l.lema)}</p>` : ""}
@@ -2005,6 +2077,7 @@ function abrirPieza(l0, pieza) {
         <section><p class="paso"><b>2</b> Texto de la pieza ${donde("app")} ${tx ? `<span class="muted">· guardado el ${esc((tx.fecha || "").slice(0, 10))}</span>` : ""}</p>
           <textarea id="peTexto" class="pe-texto" placeholder="Pega aquí la versión final que te dé Claude. Esto es lo que se guarda en el libro.">${esc(tx ? tx.contenido : "")}</textarea>
           <p class="muted" id="peCuenta">${tx ? palabras(tx.contenido) + " palabras" : "Aún no hay texto"}</p>
+          <div id="peAvisos"></div>
         </section>
         <section class="pe-imagen"><p class="paso"><b>3</b> Ilustración de la pieza <span class="muted">· opcional</span></p>
           <div class="pe-img-fila">${imagenPieza(l, pieza) ? `<img src="${esc(imagenPieza(l, pieza))}" alt="">` : `<div class="pe-img-vacia">${ico("imagenes")}</div>`}
@@ -2024,7 +2097,11 @@ function abrirPieza(l0, pieza) {
     const prompt = () => promptPieza(l, pieza) + ($("#peNotas").value.trim() ? "\n\nINDICACIONES DEL AUTOR PARA ESTA PIEZA: " + $("#peNotas").value.trim() : "");
     $("#pePrompt").textContent = prompt();
     $("#peNotas").oninput = () => { m.dataset.notas = $("#peNotas").value; $("#pePrompt").textContent = prompt(); };
-    $("#peTexto").oninput = () => { $("#peCuenta").textContent = palabras($("#peTexto").value) + " palabras"; };
+    const avisos = () => { const v = $("#peTexto").value, av = revisarPieza(l, pieza, v), op = /^Dedicatoria/.test(pieza) ? opcionesDe(v) : [];
+      $("#peAvisos").innerHTML = av.length ? `<div class="pe-avisos">⚠️ <b>Revisa antes de maquetar:</b><ul>${av.map(x => `<li>${esc(x)}</li>`).join("")}</ul>${op.length > 1 ? `<div class="pe-opciones">${op.map((o, k) => `<div class="pe-op"><b>${esc(o.titulo)}</b><p>${esc(o.texto.slice(0, 260))}${o.texto.length > 260 ? "…" : ""}</p><button class="b peq" data-op="${k}">Quedarme con esta</button></div>`).join("")}</div>` : ""}</div>` : "";
+      $("#peAvisos").querySelectorAll("[data-op]").forEach(b => b.onclick = () => { $("#peTexto").value = op[b.dataset.op].texto; $("#peTexto").oninput(); toast("Opción elegida: pulsa «Guardar» para quedarte solo con ella"); }); };
+    $("#peTexto").oninput = () => { $("#peCuenta").textContent = palabras($("#peTexto").value) + " palabras"; avisos(); };
+    avisos();
     $("#peSubirImg").onclick = () => $("#peFileImg").click();
     $("#peFileImg").onchange = async e => { const f = e.target.files[0]; if (!f) return; toast("Preparando imagen…");
       try { await guardarTexto(); await subirImagenPieza(actual(), pieza, f); toast("Imagen guardada"); pintar(); } catch { toast("No he podido leer esa imagen"); } };
