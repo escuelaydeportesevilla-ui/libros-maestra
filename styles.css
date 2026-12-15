@@ -493,3 +493,15 @@ textarea.guia-campo{min-height:110px}
 .lectura .entradilla{text-indent:0;font-style:italic;text-align:center;color:var(--suave)}
 .lectura .parte-lin{text-indent:0;text-align:center;font-family:var(--ui);font-size:13px;letter-spacing:.2em;text-transform:uppercase;color:var(--oro)}
 .lectura .lectura-img{display:block;width:100%;max-width:760px;margin:0 auto 26px;border-radius:4px;-webkit-mask-image:radial-gradient(ellipse 72% 70% at 50% 50%,#000 62%,transparent 100%);mask-image:radial-gradient(ellipse 72% 70% at 50% 50%,#000 62%,transparent 100%)}
+/* Seguir donde lo dejaste (Inicio) */
+.seguir{display:flex;align-items:center;gap:18px;background:linear-gradient(120deg,var(--noche),var(--noche2));color:#fff;border-radius:var(--radio);padding:16px 20px;margin:0 0 16px;box-shadow:var(--sombra)}
+.seguir-txt{flex:1;display:flex;flex-direction:column;gap:3px;min-width:0}
+.seguir-txt .eyebrow{color:var(--oro2);margin:0}
+.seguir-txt b{font-family:var(--titulo);font-size:19px;letter-spacing:.02em}
+.seguir-txt span{color:#d9d4ee;font-size:14px}
+@media (max-width:600px){.seguir{flex-direction:column;align-items:stretch}}
+/* Revisar el orden de las imágenes */
+.orden-grid{grid-template-columns:repeat(auto-fill,minmax(210px,1fr))}
+.orden-grid .reparto-item img{height:130px}
+.reparto-item .orden-pz{font-size:13px}
+.reparto-item small.orden-esc{white-space:normal;line-height:1.35;max-height:5.4em;overflow:auto}

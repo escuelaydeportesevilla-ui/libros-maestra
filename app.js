@@ -111,7 +111,7 @@ const MENU = [
 let TAB = "inicio";
 function ir(tab) { TAB = tab; editando = {}; if (tab !== "catalogo") LIBRO = null; document.body.classList.remove("menu-abierto"); render(); scrollTo(0, 0); refrescarDatos(); }
 function pintarMenu() {
-  $("#nav").innerHTML = `<button class="cta" id="btnIdea">${ico("chispa")}Tengo una idea</button><button class="cta-2" id="btnBorr">${ico("catalogo")}Continuar un libro empezado</button>` +
+  $("#nav").innerHTML = `<button class="cta" id="btnIdea">${ico("chispa")}Tengo una idea</button><button class="cta-2" id="btnBorr">${ico("catalogo")}Subir un borrador</button>` +
     MENU.map(([g, items]) => `<div class="grupo">${g}</div>` + items.map(([k, t]) => `<button data-tab="${k}" class="${TAB === k ? "on" : ""}">${ico(k)}${t}</button>`).join("")).join("");
   $("#nav").querySelectorAll("[data-tab]").forEach(b => b.onclick = () => ir(b.dataset.tab));
   $("#btnIdea").onclick = abrirIdea;
@@ -124,6 +124,36 @@ function render() {
   const pill = $("#guiaPill"); if (pill && !(TAB === "catalogo" && LIBRO)) pill.remove();
   const m = $("#main"); m.innerHTML = VISTAS[TAB](); m.classList.remove("entra"); void m.offsetWidth; m.classList.add("entra");
   (VISTAS[TAB + "_on"] || (() => {}))();
+  if (TAB === "catalogo" && LIBRO) marcarUltimo(LIBRO, { vista: "ficha" });
+  else if (TAB === "imagenes" && IMG.libro) marcarUltimo(IMG.libro, { vista: "imagenes" });
+}
+// ---------- avances guardados en la Sheet ----------
+// Filas propias de la pestaña textos (clase "estado"), una por libro y tipo, para no reescribir la fila del libro:
+// u_<libro> = último sitio donde trabajaste (ficha, imágenes o una pieza); ig_<libro> = cómo vas en Prompts de imágenes.
+const estadoDe = id => { try { return JSON.parse((DB.textos.find(t => t.id === id) || {}).contenido || "{}"); } catch { return {}; } };
+let _ultimoT = {};
+function guardarEstado(id, libro, titulo, obj) {
+  guardar("textos", { id, libro, saga: "", nino: "", tipo: "", clase: "estado", titulo, contenido: JSON.stringify(obj), fecha: new Date().toISOString() }, true);
+}
+function marcarUltimo(libro, que) {
+  const prev = estadoDe("u_" + libro), clave = libro + "|" + que.vista + "|" + (que.pieza || "");
+  if (prev.vista === que.vista && (prev.pieza || "") === (que.pieza || "") && Date.now() - (_ultimoT[clave] || 0) < 600000) return;
+  _ultimoT[clave] = Date.now();
+  guardarEstado("u_" + libro, libro, "Último trabajo", { ...que, fecha: new Date().toISOString() });
+}
+function ultimoLibro() {
+  const us = DB.textos.filter(t => t.clase === "estado" && /^u_/.test(t.id) && DB.libros.some(l => l.id === t.libro && !["Terminado", "A la venta"].includes(l.estado)));
+  const u = us.sort((a, b) => (b.fecha || "").localeCompare(a.fecha || ""))[0];
+  return u ? { l: DB.libros.find(l => l.id === u.libro), ...estadoDe(u.id) } : null;
+}
+function seguirCon(u) {
+  if (u.vista === "imagenes") { IMG = { libro: u.l.id }; return ir("imagenes"); }
+  LIBRO = u.l.id; TAB = "catalogo"; render(); scrollTo(0, 0);
+  if (u.vista === "pieza" && u.pieza && piezasDeLibro(u.l).includes(u.pieza)) abrirPieza(u.l, u.pieza);
+}
+function guardarIMG() {
+  if (!IMG.libro) return;
+  guardarEstado("ig_" + IMG.libro, IMG.libro, "Imágenes · avance", { escenas: IMG.escenas, escenasOk: !!IMG.escenasOk, copiado: !!IMG.copiado, salida: IMG.salida || null });
 }
 
 // ---------- pantalla de acceso ----------
@@ -202,35 +232,82 @@ async function subirImagenPieza(l, pieza, file) {
 }
 // Subida en bloque: la app reparte las imágenes por su nombre (portada, contraportada, modulo_3, cap-02, 05…) y el resto en orden
 const norm = x => String(x).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+// Orden en que se generaron las imágenes: el de la lista que se mandó a ChatGPT (si existe) o el de las escenas por defecto
+function ordenLote(l) {
+  const g = IMG.libro === l.id && IMG.salida ? IMG.salida : estadoDe("ig_" + l.id).salida;
+  const lista = g ? g.map(x => x.titulo) : escenasDeLibro(l).split("\n").map(x => x.split(":")[0].trim());
+  const piezas = piezasDeLibro(l);
+  return lista.filter(p => piezas.includes(p));
+}
+// Nombres que pone ChatGPT o el móvil al descargar («ChatGPT Image 15 dic 2026, 09_10_11.png», «IMG_2034.jpg»…): no dicen
+// a qué pieza van y sus cifras (hora, contador) no son números de capítulo
+const nombreGenerico = n => /chatgpt|dall|image|imagen|img|foto|photo|captura|screenshot|whatsapp|descarga|download|\d{4}[-_ ]\d{1,2}[-_ ]\d{1,2}|\d{1,2}[_.:]\d{2}[_.:]\d{2}/.test(n);
 function asignarImagenes(l, files) {
   const piezas = piezasDeLibro(l), caps = piezas.filter(p => /^(Capítulo|Módulo|Unidad) \d+$/.test(p));
   const usadas = new Set(), out = [];
-  const ordenados = [...files].sort((a, b) => a.name.localeCompare(b.name, "es", { numeric: true }));
-  for (const f of ordenados) {
+  for (const f of files) {
     const n = norm(f.name.replace(/\.[^.]+$/, ""));
     let pz = "";
     if (/contra|trasera|back/.test(n)) pz = "Contraportada";
     else if (/portada|cubierta|cover|front/.test(n)) pz = "Portada";
     else {
-      const m = n.match(/(?:cap(?:itulo)?|mod(?:ulo)?|unidad|tema|ud|^c|^m)[\s_.-]*0*(\d{1,2})\b/) || n.match(/^0*(\d{1,2})(?:\D|$)/) || n.match(/[\s_.-]0*(\d{1,2})$/);
+      const m = n.match(/(?:cap(?:itulo)?|mod(?:ulo)?|unidad|tema|ud)[\s_.-]*0*(\d{1,2})\b/) || (!nombreGenerico(n) && (n.match(/^0*(\d{1,2})(?:\D|$)/) || n.match(/[\s_.-]0*(\d{1,2})$/)));
       if (m && caps[Number(m[1]) - 1]) pz = caps[Number(m[1]) - 1];
-      else pz = piezas.find(p => n.includes(norm(p).split(" ")[0]) && norm(p).length > 4 && !/^(capitulo|modulo|unidad)/.test(norm(p))) || "";
+      else pz = piezas.find(p => norm(p).length > 4 && !/^(capitulo|modulo|unidad)/.test(norm(p)) && n.includes(norm(p).split(" ")[0])) || "";
     }
     if (pz && usadas.has(pz)) pz = "";
     if (pz) usadas.add(pz);
     out.push({ f, pz });
   }
-  // las que no se reconocen, en orden a las piezas de capítulo/módulo sin imagen
-  const libres = [...caps, "Contraportada", ...piezas.filter(p => !caps.includes(p) && p !== "Contraportada" && p !== "Portada")].filter(p => !usadas.has(p) && !imagenPieza(l, p));
-  out.filter(x => !x.pz).forEach(x => { const p = libres.shift(); if (p) { x.pz = p; usadas.add(p); } });
-  return out;
+  // Las que no se reconocen, por orden de descarga (fecha del archivo) y en el orden de la lista de ChatGPT.
+  // Si son menos que las que faltan, primero van a las piezas que aún no tienen imagen.
+  const sinNombre = out.filter(x => !x.pz).sort((a, b) => (a.f.lastModified || 0) - (b.f.lastModified || 0) || a.f.name.localeCompare(b.f.name, "es", { numeric: true }));
+  const orden = [...ordenLote(l), ...caps, "Contraportada", ...piezas.filter(p => p !== "Portada")].filter((p, i, a) => a.indexOf(p) === i && !usadas.has(p));
+  const faltan = orden.filter(p => !imagenPieza(l, p)), libres = sinNombre.length >= orden.length || sinNombre.length > faltan.length ? orden : faltan;
+  sinNombre.forEach(x => { const p = libres.shift(); if (p) { x.pz = p; usadas.add(p); } });
+  return out.sort((a, b) => (piezas.indexOf(a.pz) + 1 || 999) - (piezas.indexOf(b.pz) + 1 || 999));
+}
+// Revisar y cambiar qué imagen va en cada pieza, con la escena que se pidió al lado para comparar
+function ordenarImagenes(l) {
+  const m = $("#modal"), piezas = piezasDeLibro(l), con = piezas.filter(p => imagenPieza(l, p));
+  const g = estadoDe("ig_" + l.id), escenas = {};
+  (g.salida || []).forEach(x => escenas[x.titulo] = x.escena);
+  String(g.escenas || escenasDeLibro(l)).split("\n").forEach(x => { const [t, ...r] = x.split(":"); if (t && r.length && !escenas[t.trim()]) escenas[t.trim()] = r.join(":").trim(); });
+  m.innerHTML = `<div class="modal-caja reparto"><button class="cerrar" aria-label="Cerrar">×</button>
+    <p class="eyebrow">${esc(l.titulo)}</p><h2>¿Cada imagen está en su sitio?</h2>
+    <p class="muted">Debajo de cada imagen tienes lo que se pidió para esa pieza. Si una no corresponde, elige en el desplegable dónde va. Si cambias dos entre sí, se intercambian.</p>
+    <div class="reparto-grid orden-grid">${con.map((p, i) => `<div class="reparto-item"><img src="${esc(imagenPieza(l, p))}" alt=""><b class="orden-pz">${esc(p)}</b>${escenas[p] ? `<small class="orden-esc">${esc(escenas[p].slice(0, 220))}</small>` : ""}
+      <select data-de="${esc(p)}"><option value="">— Quitar del libro —</option>${piezas.map(x => `<option${x === p ? " selected" : ""}>${esc(x)}</option>`).join("")}</select></div>`).join("")}</div>
+    <p class="reparto-pie"><button class="b grande" id="ordGuardar">Guardar el orden</button></p></div>`;
+  m.classList.add("abierto");
+  const cerrar = () => { m.classList.remove("abierto"); m.onclick = null; render(); };
+  m.querySelector(".cerrar").onclick = cerrar; m.onclick = e => { if (e.target === m) cerrar(); };
+  const sels = [...m.querySelectorAll("select[data-de]")];
+  // al mover una imagen a una pieza ocupada, la que estaba allí pasa al hueco que queda libre (intercambio)
+  sels.forEach(sel => sel.onchange = () => { const otra = sels.find(o => o !== sel && o.value === sel.value && sel.value); if (otra) otra.value = sel.dataset.de; });
+  $("#ordGuardar").onclick = async () => {
+    const cambios = sels.filter(s => s.value !== s.dataset.de).map(s => ({ de: s.dataset.de, a: s.value }));
+    const dup = sels.map(s => s.value).filter(Boolean).find((p, i, a) => a.indexOf(p) !== i);
+    if (dup) return toast(`Hay dos imágenes en «${dup}»`);
+    if (!cambios.length) return cerrar();
+    const b = $("#ordGuardar"); b.disabled = true; b.textContent = "Guardando…";
+    const datos = Object.fromEntries(cambios.map(c => [c.de, imagenPieza(l, c.de)]));
+    const destinos = new Set(cambios.map(c => c.a).filter(Boolean));
+    for (const c of cambios) if (!destinos.has(c.de)) await quitarImagenPieza(l, c.de);
+    for (const c of cambios.filter(c => c.a)) {
+      const img = datos[c.de], id = idImagen(l, c.a);
+      if (c.a === "Portada") { const pt = DB.textos.find(t => t.clase === "portada" && t.libro === l.id); await guardar("textos", { ...(pt || { id: "pt_" + l.id, libro: l.id, saga: l.saga || "", nino: "", tipo: "Portada", clase: "portada", titulo: "Imagen · Portada" }), ...partirImg(img), fecha: new Date().toISOString() }, true); }
+      else await guardar("textos", { id, libro: l.id, saga: l.saga || "", nino: "", tipo: c.a, clase: "imagen", titulo: `Imagen · ${c.a}`, ...partirImg(img), fecha: new Date().toISOString() }, true);
+    }
+    toast(`${cambios.length} imágenes recolocadas`); cerrar();
+  };
 }
 function repartirImagenes(l, files) {
   const m = $("#modal"), lista = asignarImagenes(l, files), piezas = piezasDeLibro(l);
   const urls = lista.map(x => URL.createObjectURL(x.f));
   m.innerHTML = `<div class="modal-caja reparto"><button class="cerrar" aria-label="Cerrar">×</button>
     <p class="eyebrow">${esc(l.titulo)}</p><h2>Colocar ${lista.length} imágenes</h2>
-    <p class="muted">Las he colocado por su nombre de archivo (portada, contraportada, modulo_3, cap-02, 05…) y el resto en orden. Revisa y cambia lo que haga falta.</p>
+    <p class="muted">Las he colocado por su nombre de archivo (portada, contraportada, capitulo_3…) y las que no lo dicen, en el orden en que las descargaste de ChatGPT. Revisa y cambia lo que haga falta.</p>
     <div class="reparto-grid">${lista.map((x, i) => `<div class="reparto-item"><img src="${urls[i]}" alt=""><small>${esc(x.f.name)}</small>
       <select data-i="${i}"><option value="">— No usar —</option>${piezas.map(p => `<option${p === x.pz ? " selected" : ""}>${esc(p)}</option>`).join("")}</select>
       ${x.pz && imagenPieza(l, x.pz) ? `<small class="aviso">Sustituye la imagen actual</small>` : ""}</div>`).join("")}</div>
@@ -452,7 +529,7 @@ function abrirBorrador() {
   const m = $("#modal"); let texto = "", nombre = "";
   const paso1 = () => {
     m.innerHTML = `<div class="modal-caja borrador"><button class="cerrar" aria-label="Cerrar">×</button>
-      <p class="eyebrow">${ico("catalogo")} Continuar un libro empezado</p><h2>Trae tu borrador</h2>
+      <p class="eyebrow">${ico("catalogo")} Subir un borrador</p><h2>Trae tu borrador</h2>
       <p class="muted">Sube el archivo (Word .docx, PDF, .txt o .md) o pega el texto. La app lo reparte en piezas por sus títulos de capítulo, y después lo terminas con Claude en el hilo del libro. Si lo tienes en Google Docs: Archivo → Descargar → Microsoft Word. Si es un PDF escaneado (una foto de las páginas) no se puede leer: pega el texto.</p>
       <label class="subir-borrador">${ico("imagenes")}<span><b>Elegir archivo</b><small>.docx · .pdf · .txt · .md</small></span><input type="file" id="fBorr" accept=".docx,.pdf,.txt,.md,text/plain,application/pdf" hidden></label>
       <p class="paso">o pega el texto</p><textarea id="tBorr" class="idea-txt" placeholder="Pega aquí tu borrador completo…"></textarea>
@@ -471,7 +548,7 @@ function abrirBorrador() {
       const t = TIPOS_LIBRO[tipo], piezas = piezasDeLibro({ tipo, capitulos: Math.max(ncap, t.capitulos), piezas_estado: "" }), asig = asignarSecciones(secciones, piezas, titulo);
       const largas = secciones.filter(sc => sc.texto.length > 45000).length;
       m.innerHTML = `<div class="modal-caja borrador"><button class="cerrar" aria-label="Cerrar">×</button>
-        <p class="eyebrow">${ico("catalogo")} Continuar un libro empezado</p><h2>Así queda tu borrador</h2>
+        <p class="eyebrow">${ico("catalogo")} Subir un borrador</p><h2>Así queda tu borrador</h2>
         <p class="muted">${palabras(texto).toLocaleString("es")} palabras · ${secciones.length} partes encontradas. Revisa a qué pieza va cada parte y crea el libro.</p>
         <form id="fBorr2">
           <div class="row">${campo("titulo", "Título", titulo)}${selector("tipo", "Tipo de libro", tipoOpts(), tipo)}</div>
@@ -593,7 +670,7 @@ const DONDE = { app: ["En la app", "d-app"], claude: ["En Claude", "d-claude"], 
 const donde = k => `<span class="donde ${DONDE[k][1]}">${DONDE[k][0]}</span>`;
 const ETAPAS = [
   { estado: "Idea", titulo: "Nace la idea", pasos: [
-    ["app", "Pulsa «Tengo una idea», escríbela y elige el tipo de libro. La app crea la ficha con todas sus piezas. ¿Ya tienes algo escrito? Usa «Continuar un libro empezado»: subes tu Word o pegas el texto y la app lo reparte en piezas."],
+    ["app", "Pulsa «Tengo una idea», escríbela y elige el tipo de libro. La app crea la ficha con todas sus piezas. ¿Ya tienes algo escrito? Usa «Subir un borrador»: subes tu Word o PDF, o pegas el texto y la app lo reparte en piezas."],
     ["claude", "Abre un hilo nuevo para este libro en el proyecto de Claude. Todo lo que escribas de este libro irá a ese hilo."]] },
   { estado: "Escribiendo", titulo: "Escribir las piezas", pasos: [
     ["app", "Abre una pieza y pulsa «Copiar encargo». Lleva ya los datos del libro y su criterio editorial."],
@@ -664,7 +741,7 @@ function pasosGuia(l) {
   }
   pasos.push({ id: "titulo", t: "Elige el título y el lema", d: "Abre la Portada, copia su encargo y pídele a Claude propuestas. Escribe las elegidas en el paso 4 de la Portada: pasan a todo el libro.", ok: (!l.titulo_auto && !!String(l.lema || "").trim()) || p.de("Portada") === "hecho", acc: [["pz:Portada", "Abrir «Portada»"]] });
   pasos.push({ id: "escribir", t: `Escribe las piezas · ${hechas} de ${textos.length} hechas`, d: sig ? `Ahora toca «${sig}». Dentro de la pieza: 1) «Copiar encargo» → 2) pégalo en el hilo del libro en Claude → 3) pega aquí la versión final y pulsa «Hecha y siguiente».${l.borrador ? " Si la pieza ya tiene texto de tu borrador, el encargo le pide a Claude que lo revise y lo complete con tu voz." : ""}` : "Todas las piezas están escritas.", ok: !sig, acc: sig ? [["pz:" + sig, `Abrir «${sig}»`]] : [] });
-  pasos.push({ id: "ilustrar", t: "Ilustra el libro con ChatGPT", d: "En «Prompts de imágenes» copia el mensaje para ChatGPT, pégalo allí y escribe «sigue» para cada imagen. Descarga las imágenes (o un zip) y súbelas aquí: la app las coloca solas por su nombre.", ok: !!g.ilustrar || pasado("Ilustrando"), acc: [["imagenes", "Ir a Prompts de imágenes"], ["subir", "Subir imágenes o zip"]], manual: "Ya están todas las imágenes" });
+  pasos.push({ id: "ilustrar", t: "Ilustra el libro con ChatGPT", d: "En «Prompts de imágenes» copia el mensaje para ChatGPT, pégalo allí y escribe «sigue» para cada imagen. Descarga las imágenes (o un zip) y súbelas aquí: la app las coloca solas por su nombre.", ok: !!g.ilustrar || pasado("Ilustrando"), acc: [["imagenes", "Ir a Prompts de imágenes"], ["subir", "Subir imágenes o zip"], ["orden-img", "Revisar qué imagen va en cada sitio"]], manual: "Ya están todas las imágenes" });
   pasos.push({ id: "maquetar", t: "Maqueta el PDF con Claude", d: "Copia el encargo de maquetación y pégalo en el hilo del libro (adjunta el zip con las imágenes originales). Claude te devuelve el enlace de Drive del PDF de lectura: pégalo aquí.", ok: !!driveId(l.pdf), acc: [["copiar-maq", "Copiar encargo de maquetación"]], campo: "pdf" });
   pasos.push({ id: "revisar", t: "Revisa el PDF y dalo por terminado", d: "Léelo entero. Las correcciones se piden en el hilo del libro; Claude te da un enlace nuevo que pegas en «Editar datos». Cuando esté bien, márcalo como terminado.", ok: MANUALES.includes(l.estado), acc: [["leer", "Leer el PDF"], ["estado:Terminado", "Marcar como terminado"]] });
   pasos.push({ id: "publicar", t: "Publícalo", d: "En el hilo del libro pide la ficha de Amazon KDP (descripción, palabras clave, categorías) o los archivos de imprenta. Cuando esté publicado, ponlo a la venta.", ok: l.estado === "A la venta", acc: [["estado:A la venta", "Poner a la venta"]] });
@@ -720,6 +797,7 @@ async function guiaAccion(l, c) {
   if (c === "ver-piezas") { const el = $(".piezas"); if (el) el.scrollIntoView({ behavior: "smooth", block: "center" }); return; }
   if (c === "imagenes") { IMG = { libro: la.id }; return ir("imagenes"); }
   if (c === "subir") return $("#fileImgs").click();
+  if (c === "orden-img") return ordenarImagenes(la);
   if (c === "leer") return abrirLectura(la);
   if (c.startsWith("pz:")) return abrirPieza(la, c.slice(3));
   if (c.startsWith("estado:")) { await guardar("libros", { ...la, estado: c.slice(7) }); GUIA_UI.ver = null; return render(); }
@@ -753,12 +831,13 @@ VISTAS.inicio = () => {
   const a = DB.autores[0];
   const nombre = a ? String(a.nombre).split(" ").slice(0, 2).join(" ") : "";
   const enCurso = DB.libros.filter(l => !["Terminado", "A la venta"].includes(l.estado));
-  const recientes = DB.textos.filter(t => t.clase !== "portada").sort((x, y) => (y.fecha || "").localeCompare(x.fecha || "")).slice(0, 4);
-  const frase = FRASES[new Date().getDate() % FRASES.length];
-  return `<section class="hero">
+  const recientes = DB.textos.filter(t => !["portada", "imagen", "estado"].includes(t.clase)).sort((x, y) => (y.fecha || "").localeCompare(x.fecha || "")).slice(0, 4);
+  const frase = FRASES[new Date().getDate() % FRASES.length], u = ultimoLibro();
+  const uQue = u ? (u.vista === "pieza" && u.pieza ? "Estabas en «" + u.pieza + "»" : u.vista === "imagenes" ? "Estabas preparando las imágenes" : guiaActiva(u.l) && guiaActual(u.l).auto >= 0 ? "Siguiente: " + guiaActual(u.l).pasos[guiaActual(u.l).auto].t : situacion(u.l).que) : "";
+  return `${u ? `<section class="seguir"><div class="seguir-txt"><p class="eyebrow">Seguir donde lo dejaste</p><b>${esc(u.l.titulo)}</b><span>${esc(uQue)}</span></div><button class="b grande" id="seguirBtn">Seguir →</button></section>` : ""}<section class="hero">
     <div><p class="eyebrow">${a && a.foto ? `<img class="avatar-hero" src="${esc(a.foto)}" alt="">` : ""}${saludo()}${nombre ? ", " + esc(nombre) : ""}</p>
     <h1>¿Qué libro vamos a crear hoy?</h1><p class="hero-sub">${frase}</p>
-    <p class="hero-botones"><button class="b grande" id="heroIdea">${ico("chispa")}Tengo una idea</button><button class="b b2" id="heroBorr">${ico("catalogo")}Continuar un libro empezado</button></p></div>
+    <p class="hero-botones"><button class="b grande" id="heroIdea">${ico("chispa")}Tengo una idea</button><button class="b b2" id="heroBorr">${ico("catalogo")}Subir un borrador que ya tengo</button></p></div>
     <div class="hero-arte">${ARTE_LIBRO}</div></section>
   ${localStorage.getItem(LS + "-bienvenida") ? "" : `<section class="bienvenida">${ico("guia")}<div><b>Esta es tu mesa de trabajo.</b> La app organiza y guarda; Claude escribe y maqueta; ChatGPT ilustra. Mira en un minuto qué se hace en cada sitio.</div><button class="b peq" data-ir="guia">Ver cómo se trabaja</button><button class="link" id="cerrarBienv">Entendido</button></section>`}
   ${enCurso.length ? `<section class="hoy"><h3>Qué toca hoy</h3>${enCurso.map(l => { const si = situacion(l); return `<button class="hoy-item" data-libro="${l.id}"><span class="estado e-${esc(si.estado.replace(/\s/g, "-"))}">${esc(si.estado)}</span><b>${esc(l.titulo)}</b><small>${guiaActiva(l) && guiaActual(l).auto >= 0 ? "🧭 Paso " + (guiaActual(l).auto + 1) + " de " + guiaActual(l).pasos.length + ": " + esc(guiaActual(l).pasos[guiaActual(l).auto].t) : esc(si.que)}</small></button>`; }).join("")}</section>` : ""}
@@ -775,6 +854,7 @@ VISTAS.inicio = () => {
 VISTAS.inicio_on = () => {
   $("#heroIdea").onclick = abrirIdea;
   $("#heroBorr").onclick = abrirBorrador;
+  const sb = $("#seguirBtn"); if (sb) sb.onclick = () => seguirCon(ultimoLibro());
   const cb = $("#cerrarBienv"); if (cb) cb.onclick = () => { localStorage.setItem(LS + "-bienvenida", "1"); render(); };
   $("#main").querySelectorAll("[data-libro]").forEach(b => b.onclick = () => { LIBRO = b.dataset.libro; TAB = "catalogo"; render(); scrollTo(0, 0); });
   enlazarTarjetas();
@@ -901,7 +981,7 @@ function vistaLibro(l) {
       </div>
       ${(() => { const si = situacion(l), k = ESTADOS.indexOf(si.estado); return `<div class="camino">${ESTADOS.map((e, j) => `<span class="${j < k ? "hecho" : j === k ? "on" : ""}">${j < k ? "✓ " : ""}${esc(e)}</span>`).join("")}</div>
 `; })()}
-      <p class="acciones"><button class="b grande" id="leer">${ico("catalogo")}${driveId(l.pdf) ? "Leer" : "Ver el libro"}</button> <button class="b b2" id="subirImgs">${ico("imagenes")}Subir imágenes o zip</button><input type="file" id="fileImgs" accept="image/*,.zip,application/zip" multiple hidden> <button class="b b2" id="editar">Editar datos</button> <button class="b del" id="borrarL">Borrar</button></p>
+      <p class="acciones"><button class="b grande" id="leer">${ico("catalogo")}${driveId(l.pdf) ? "Leer" : "Ver el libro"}</button> <button class="b b2" id="subirImgs">${ico("imagenes")}Subir imágenes o zip</button>${piezasDeLibro(l).some(p => p !== "Portada" && imagenPieza(l, p)) ? ` <button class="b b2" id="ordenImgs">${ico("imagenes")}Revisar imágenes</button>` : ""}<input type="file" id="fileImgs" accept="image/*,.zip,application/zip" multiple hidden> <button class="b b2" id="editar">Editar datos</button> <button class="b del" id="borrarL">Borrar</button></p>
     </div></section>
   ${guiada ? "" : queHacerAhora(l, situacion(l))}
   ${(() => { const ids = ideasDe(l), pend = ids.filter(i => !i.integrada).length; return `<section class="panel idea-panel"><div class="sec-tit"><h3>La idea</h3>${ids.length ? `<span class="muted">${ids.length} idea${ids.length > 1 ? "s" : ""} añadida${ids.length > 1 ? "s" : ""}</span>` : ""}</div>
@@ -941,6 +1021,7 @@ function libroEventos() {
   $("#main").querySelectorAll(".que-ahora [data-ir]").forEach(b => b.onclick = () => ir(b.dataset.ir));
   const em = $("#encMaq"); if (em) em.onclick = () => { navigator.clipboard.writeText(encargoMaquetacion(l)); toast("Encargo copiado: pégalo en el hilo de este libro"); };
   $("#fileImgs").onchange = e => subirImagenesLibro(l, e.target);
+  const oim = $("#ordenImgs"); if (oim) oim.onclick = () => ordenarImagenes(l);
   $("#editar").onclick = () => { editando.libros = l; LIBRO = null; render(); scrollTo(0, 0); };
   $("#borrarL").onclick = async () => { if (!confirm("¿Borrar este libro?")) return; DB.libros = DB.libros.filter(x => x.id !== l.id); guardarLocal(); LIBRO = null; render(); if (API) try { await api({ action: "delete", tabla: "libros", id: l.id }); } catch (e) { estado("Error al borrar", "err"); } };
   $("#main").querySelectorAll("[data-estado]").forEach(b => b.onclick = async () => { const n = { ...l, estado: b.dataset.estado }; if (!n.estado) n.estado = situacion({ ...l, estado: "" }).estado; await guardar("libros", n); render(); });
@@ -1302,6 +1383,7 @@ const escenasDeLibro = l => piezasDeLibro(l).filter(p => /^(Portada|Contraportad
 }).join("\n");
 VISTAS.imagenes = () => {
   const l = libroSel(IMG.libro);
+  if (l && IMG._de !== l.id) { const g = estadoDe("ig_" + l.id); IMG = { ...IMG, libro: l.id, _de: l.id, ...(g.escenas ? { escenas: g.escenas } : {}), escenasOk: !!g.escenasOk, copiado: !!g.copiado, ...(g.salida ? { salida: g.salida } : {}) }; }
   if (!l) return `<div class="cabecera"><div><p class="eyebrow">Crear</p><h2>Prompts de imágenes</h2></div></div><p class="muted">Crea primero un libro con «Tengo una idea».</p>`;
   const fijosSaga = l.saga ? [...DB.ninos.filter(n => n.saga === l.saga), ...DB.personajes.filter(p => p.saga === l.saga)].filter(p => p.aspecto).map(p => `${p.nombre}: ${p.aspecto}`).join("\n") : "";
   const gpt = (IMG.ia || "chatgpt") === "chatgpt";
@@ -1332,7 +1414,7 @@ VISTAS.imagenes = () => {
     <details><summary>Ver o copiar las instrucciones una a una</summary><p><button class="b b2 peq" id="copiarT">Copiar todas por separado</button> <button class="b b2 peq" id="guardarT">Guardar en la Biblioteca</button></p>${IMG.salida.map((p, i) => `<div class="prompt"><b>${esc(p.titulo)}</b> <button class="b b2" data-cp="${i}" style="padding:3px 10px;font-size:12px">Copiar</button><pre>${esc(p.texto)}</pre></div>`).join("")}</details>`
     : `<p class="ip-ayuda">Copia cada instrucción en tu IA de imágenes y descarga cada imagen con el nombre de su pieza.</p><p class="ip-botones"><button class="b" id="copiarT">Copiar todas</button> <button class="b b2" id="guardarT">Guardar en la Biblioteca</button></p>${IMG.salida.map((p, i) => `<div class="prompt"><b>${esc(p.titulo)}</b> <button class="b b2" data-cp="${i}" style="padding:3px 10px;font-size:12px">Copiar</button><pre>${esc(p.texto)}</pre></div>`).join("")}`, "gpt")}
   ${paso(3, "Sube las imágenes al libro", `<p class="ip-ayuda">Elige todas las imágenes descargadas a la vez (o un zip). La app pone cada una en su pieza por su nombre y te deja revisarlo antes de guardar.</p>
-    <p class="ip-botones"><button class="b${hecho[3] ? " b2" : ""}" id="imgSubir">${ico("imagenes")}Subir imágenes o zip</button><input type="file" id="imgFile" accept="image/*,.zip,application/zip" multiple hidden> <span class="muted">${subidas} de ${conImg.length} ya en el libro</span></p>`, "app")}`;
+    <p class="ip-botones"><button class="b${hecho[3] ? " b2" : ""}" id="imgSubir">${ico("imagenes")}Subir imágenes o zip</button><input type="file" id="imgFile" accept="image/*,.zip,application/zip" multiple hidden> <span class="muted">${subidas} de ${conImg.length} ya en el libro</span>${subidas ? ` <button type="button" class="b b2" id="ordenImg">${ico("imagenes")}Revisar qué imagen va en cada sitio</button>` : ""}</p>`, "app")}`;
 };
 VISTAS.imagenes_on = () => {
   const f = $("#g"); if (!f) return;
@@ -1340,8 +1422,9 @@ VISTAS.imagenes_on = () => {
   $("[name=libro]").onchange = e => { IMG = { libro: e.target.value }; render(); };
   $("[name=escenas]").style.minHeight = "240px";
   const ai = $("#ambIdea"); if (ai) ai.onclick = async () => { const lb = libroSel(IMG.libro); await guardar("libros", { ...lb, ambiente_img: "" }, true); delete IMG.ambiente; render(); };
-  const eo = $("#escenasOk"); if (eo) eo.onclick = () => { guardaForm(); IMG.escenasOk = true; render(); };
-  $("[name=escenas]").addEventListener("change", () => { guardaForm(); if (!IMG.escenasOk) { IMG.escenasOk = true; render(); } });
+  const eo = $("#escenasOk"); if (eo) eo.onclick = () => { guardaForm(); IMG.escenasOk = true; guardarIMG(); render(); };
+  $("[name=escenas]").addEventListener("change", () => { guardaForm(); IMG.escenasOk = true; guardarIMG(); render(); });
+  const oi = $("#ordenImg"); if (oi) oi.onclick = () => ordenarImagenes(libroSel(IMG.libro));
   $("#imgSubir").onclick = () => $("#imgFile").click();
   $("#imgFile").onchange = e => subirImagenesLibro(libroSel(IMG.libro), e.target);
   $("#pedirEscenas").onclick = () => { guardaForm(); const l = libroSel(IMG.libro);
@@ -1364,12 +1447,12 @@ VISTAS.imagenes_on = () => {
       const base = base0, fmt = /^Portada/.test(titulo) ? "2:3" : IMG.formato;
       return { titulo: titulo.trim(), escena, fmt, estilo, archivo: archivoDe(titulo.trim()), texto: IAS[IMG.ia || "chatgpt"][1](base, fmt) };
     });
-    render();
+    guardarIMG(); render();
   };
   if (IMG.salida) {
     const todo = () => IMG.salida.map(p => `## ${p.titulo}\n${p.texto}`).join("\n\n");
-    $("#copiarT").onclick = () => { navigator.clipboard.writeText(todo()); toast("Copiados"); if (!IMG.copiado) { IMG.copiado = true; render(); } };
-    const cl = $("#copiarLote"); if (cl) cl.onclick = () => { navigator.clipboard.writeText(loteChatGPT(libroSel(IMG.libro))); toast("Mensaje copiado: pégalo en ChatGPT y escribe «sigue» para cada imagen"); if (!IMG.copiado) { IMG.copiado = true; render(); } };
+    $("#copiarT").onclick = () => { navigator.clipboard.writeText(todo()); toast("Copiados"); if (!IMG.copiado) { IMG.copiado = true; guardarIMG(); render(); } };
+    const cl = $("#copiarLote"); if (cl) cl.onclick = () => { navigator.clipboard.writeText(loteChatGPT(libroSel(IMG.libro))); toast("Mensaje copiado: pégalo en ChatGPT y escribe «sigue» para cada imagen"); if (!IMG.copiado) { IMG.copiado = true; guardarIMG(); render(); } };
     $("#main").querySelectorAll("[data-cp]").forEach(b => b.onclick = () => { navigator.clipboard.writeText(IMG.salida[b.dataset.cp].texto); toast("Copiado"); });
     $("#guardarT").onclick = async () => { const l = libroSel(IMG.libro);
       await guardar("textos", { id: uid("t"), libro: l.id, saga: l.saga || "", nino: "", tipo: "Prompts de imágenes", clase: "prompt", titulo: `Imágenes · ${l.titulo} · ${IMG.estilo}`, contenido: todo(), fecha: new Date().toISOString() }); };
@@ -1379,7 +1462,7 @@ VISTAS.imagenes_on = () => {
 // ---------- Biblioteca ----------
 let FILTRO = "";
 VISTAS.biblioteca = () => {
-  const lista = DB.textos.filter(t => !["portada", "imagen"].includes(t.clase) && (!FILTRO || JSON.stringify(t).toLowerCase().includes(FILTRO.toLowerCase()))).sort((a, b) => (b.fecha || "").localeCompare(a.fecha || ""));
+  const lista = DB.textos.filter(t => !["portada", "imagen", "estado"].includes(t.clase) && (!FILTRO || JSON.stringify(t).toLowerCase().includes(FILTRO.toLowerCase()))).sort((a, b) => (b.fecha || "").localeCompare(a.fecha || ""));
   return `<div class="cabecera"><div><p class="eyebrow">Archivo</p><h2>Biblioteca</h2></div></div>
   <p class="ayuda">${ico("guia")}<span>Todo lo que has guardado: textos de piezas, notas del generador y prompts de imágenes. Para trabajar un libro, entra mejor por «Mis libros»; aquí sirve para buscar y copiar.</span></p>
   <div class="panel"><input id="q" placeholder="Buscar por libro, tipo o palabra…" value="${esc(FILTRO)}"></div>
@@ -1428,7 +1511,7 @@ async function instalar() { if (!INSTALAR) return; INSTALAR.prompt(); await INST
 if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 
 // ---------- actualizaciones: nueva versión de la app y datos frescos de la Sheet ----------
-const APP_V = "32"; // súbelo junto con version.json en cada publicación
+const APP_V = "33"; // súbelo junto con version.json en cada publicación
 async function comprobarVersion() {
   try {
     const j = await (await fetch("version.json?t=" + Date.now(), { cache: "no-store" })).json();
@@ -1624,7 +1707,7 @@ function textoPieza(l, pieza) {
   return DB.textos.filter(t => t.libro === l.id && t.clase === "texto" && t.tipo === pieza).sort((a, b) => (b.fecha || "").localeCompare(a.fecha || ""))[0] || null;
 }
 function abrirPieza(l0, pieza) {
-  const m = $("#modal");
+  const m = $("#modal"); marcarUltimo(l0.id, { vista: "pieza", pieza });
   const pintar = () => {
     const l = DB.libros.find(x => x.id === l0.id) || l0, p = progreso(l), s = p.de(pieza), tx = textoPieza(l, pieza);
     const idx = p.piezas.indexOf(pieza), ant = p.piezas[idx - 1], sig = p.piezas[idx + 1];
