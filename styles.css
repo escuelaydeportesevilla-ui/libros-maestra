@@ -542,3 +542,6 @@ textarea.guia-campo{min-height:110px}
 .est-card.on{border-color:var(--oro);border-width:3px;background:#fffaf0}
 .est-ok{position:absolute;top:8px;left:8px;background:var(--verde);color:#fff;font-size:11px;font-weight:700;padding:2px 7px;border-radius:999px;z-index:1}
 .est-ok.est-ok-rec{background:var(--noche2)}
+.est-muestras{display:flex;flex-wrap:wrap;align-items:center;gap:8px;background:#fff;border:1px dashed var(--oro);border-radius:10px;padding:10px 12px;margin:8px 0 4px;font-size:13px}
+.est-muestras span{flex:1 1 260px}
+.est-boceto{display:inline-block;vertical-align:1px;font-weight:500;background:rgba(255,255,255,.9);color:var(--suave);font-size:10px;padding:1px 6px;border-radius:999px;border:1px solid var(--linea)}

@@ -1401,6 +1401,39 @@ const VINETA_SVG = {
 };
 const vinetaEstilo = k => { const t = DB.textos.find(x => x.clase === "estilo" && x.tipo === k); if (t && t.contenido) return t.contenido;
   return VINETA_SVG[k] ? "data:image/svg+xml;charset=utf-8," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 88 60" preserveAspectRatio="xMidYMid slice">${VINETA_SVG[k]}</svg>`) : ""; };
+// Muestras reales de los estilos: si un estilo solo tiene el boceto, se genera una muestra en ChatGPT (misma escena para
+// todos, para que solo cambie la técnica) y se sube aquí con el nombre muestra_<estilo>.png
+const slugEstilo = k => norm(k).replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
+const tieneMuestra = k => DB.textos.some(x => x.clase === "estilo" && x.tipo === k && x.contenido);
+function loteMuestras(estilos) {
+  const escena = "a girl and a boy of about ten looking at a map with their young camp leader next to a tent, pine trees and mountains behind, late afternoon light";
+  return `Vas a crear muestras de estilos de ilustración para mi catálogo. Necesito ${estilos.length} imágenes. Todas con LA MISMA ESCENA, para que solo cambie la técnica:
+Escena: ${escena}.
+Formato horizontal (3:2). Sin ningún texto, letra ni marca de agua dentro de la imagen.
+
+CÓMO TRABAJAMOS
+1. Genera SOLO la imagen 1 ahora.
+2. Debajo de cada imagen escribe únicamente su nombre de archivo, para que la descargue con ese nombre.
+3. Cuando yo escriba «sigue», genera la siguiente de la lista sin preguntarme nada más.
+
+LISTA
+${estilos.map((k, i) => `${i + 1}. muestra_${slugEstilo(k)}.png · Estilo: ${k === "esquema de juego / diagrama de campo" ? "top-down view of the same camp scene as a simple diagram. " : ""}${ESTILOS_IMG[k]}`).join("\n")}`;
+}
+async function subirMuestras(input) {
+  let fs = [...input.files]; input.value = ""; if (!fs.length) return;
+  const zips = fs.filter(f => /\.zip$/i.test(f.name) || f.type.includes("zip"));
+  if (zips.length) { try { for (const z of zips) fs.push(...await imagenesDeZip(z)); } catch { return toast("No he podido abrir el zip"); } }
+  fs = fs.filter(f => /^image\//.test(f.type) || /\.(png|jpe?g|webp)$/i.test(f.name));
+  const claves = Object.keys(ESTILOS_IMG); let n = 0, sin = [];
+  for (const f of fs) {
+    const nom = norm(f.name.replace(/\.[^.]+$/, "")).replace(/^muestra[_\s-]*/, "").replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
+    const k = claves.find(c => slugEstilo(c) === nom) || claves.filter(c => nom.startsWith(slugEstilo(c)) || slugEstilo(c).startsWith(nom)).sort((a, b) => slugEstilo(b).length - slugEstilo(a).length)[0];
+    if (!k) { sin.push(f.name); continue; }
+    const img = await reducirImagen(f, 240, 20000);
+    await guardar("textos", { id: "est_" + slugEstilo(k), libro: "", saga: "", nino: "", tipo: k, clase: "estilo", titulo: "Viñeta · " + k, contenido: img, fecha: new Date().toISOString() }, true); n++;
+  }
+  toast(`${n} muestras guardadas${sin.length ? ` · no reconozco: ${sin.slice(0, 3).join(", ")}` : ""}`); render();
+}
 const estiloPorDefecto = l => (l.estilo_img && ESTILOS_IMG[l.estilo_img]) ? l.estilo_img : l.tipo === "profesional" ? "viñeta de humor" : l.estilo === "infantil" ? "acuarela suave" : "ilustración editorial";
 const AMBIENTES = {
   formacion: "actividades de ocio y tiempo libre al aire libre: campamentos, juegos, naturaleza, grupos de niños y jóvenes con sus monitores",
@@ -1494,7 +1527,8 @@ VISTAS.imagenes = () => {
       <p class="est-rec-por">${esc(ESTILOS_DESC[usa] || "")} ${r0 ? (esRec ? `Te lo recomiendo porque ${esc(r0.por)}.` : `Mi recomendación era «${esc(r0.estilo)}» (porque ${esc(r0.por)}).`) : ""}${alt ? ` Otras opciones que encajan: ${alt}.` : ""}</p>
       <p class="est-rec-ej-tit">Ejemplo para probar en ChatGPT con una escena de tu libro, en estilo «${esc(usa)}»:</p><pre class="est-rec-ej" id="estEj">${esc(ejemploEstilo(l, usa))}</pre>
       <p class="ip-botones"><button type="button" class="b" id="copEj">Copiar el ejemplo</button><button type="button" class="b b2" id="verEstilos">🎨 ${IMG.verEst ? "Ocultar los estilos" : `Cambiar de estilo (${Object.keys(ESTILOS_IMG).length})`}</button><button type="button" class="b b2" id="pedirEstilo">${ico("chispa")}Pedir recomendación a Claude</button></p>
-      ${IMG.verEst ? `<div class="est-grid">${Object.keys(ESTILOS_IMG).map(k => `<button type="button" class="est-card${k === usa ? " on" : ""}" data-est-card="${esc(k)}" title="${esc(ESTILOS_DESC[k] || "")}">${k === usa ? '<span class="est-ok">✓ Elegido</span>' : r0 && k === r0.estilo ? '<span class="est-ok est-ok-rec">Recomendado</span>' : ""}${vinetaEstilo(k) ? `<img src="${esc(vinetaEstilo(k))}" alt="" loading="lazy">` : `<span class="est-sin">🎨</span>`}<b>${esc(k)}</b><small>${esc(ESTILOS_DESC[k] || "")}</small></button>`).join("")}</div>` : ""}</div>`; })()}
+      ${IMG.verEst ? `${(() => { const faltan = Object.keys(ESTILOS_IMG).filter(k => !tieneMuestra(k)); return `<div class="est-muestras"><span>${faltan.length ? `<b>${faltan.length} estilos</b> solo tienen un boceto. Crea una muestra real de cada uno en ChatGPT (misma escena para todos) y súbelas aquí.` : "Todos los estilos tienen muestra. Puedes cambiar cualquiera subiendo otra con el nombre muestra_<estilo>.png."}</span>
+        ${faltan.length ? `<button type="button" class="b peq" id="copMuestras">1 · Copiar mensaje para ChatGPT</button><a class="b b2 peq" href="https://chatgpt.com/" target="_blank" rel="noopener">Abrir ChatGPT</a>` : ""}<button type="button" class="b b2 peq" id="subMuestras">${faltan.length ? "2 · " : ""}Subir muestras</button><input type="file" id="fileMuestras" accept="image/*,.zip,application/zip" multiple hidden></div>`; })()}<div class="est-grid">${Object.keys(ESTILOS_IMG).map(k => `<button type="button" class="est-card${k === usa ? " on" : ""}" data-est-card="${esc(k)}" title="${esc(ESTILOS_DESC[k] || "")}">${k === usa ? '<span class="est-ok">✓ Elegido</span>' : r0 && k === r0.estilo ? '<span class="est-ok est-ok-rec">Recomendado</span>' : ""}${vinetaEstilo(k) ? `<img src="${esc(vinetaEstilo(k))}" alt="" loading="lazy">` : `<span class="est-sin">🎨</span>`}<b>${esc(k)}${tieneMuestra(k) ? "" : ' <span class="est-boceto">boceto</span>'}</b><small>${esc(ESTILOS_DESC[k] || "")}</small></button>`).join("")}</div>` : ""}</div>`; })()}
     ${campo("escenas", "Escenas (una por línea). Para otro estilo en una sola imagen: «Capítulo 3 [esquema]: …»", IMG.escenas ?? escenasDeLibro(l), "area")}
     <p class="ip-botones"><button type="button" class="b${hecho[0] ? " b2" : ""}" id="pedirEscenas">${ico("chispa")}Pedir escenas a Claude</button><a class="b b2" href="https://claude.ai/new" target="_blank" rel="noopener">Abrir Claude</a>${hecho[0] ? "" : `<button type="button" class="link" id="escenasOk">Estas escenas ya me valen →</button>`}</p>
     <details class="ip-ajustes"><summary>Ajustes de las imágenes: estilo ${esc(IMG.estilo || estiloPorDefecto(l))}, ${esc((IAS[IMG.ia || "chatgpt"] || [""])[0])}, personajes y ambiente</summary>
@@ -1525,6 +1559,8 @@ VISTAS.imagenes_on = () => {
   const elegirEstilo = k => { guardaForm(); IMG.estilo = k; const lb = libroSel(IMG.libro); if (lb && lb.estilo_img !== k) guardar("libros", { ...lb, estilo_img: k }, true); guardarIMG(); render(); toast("Estilo «" + k + "» guardado para este libro"); };
   $("#main").querySelectorAll("[data-est-card]").forEach(c => c.onclick = () => { IMG.verEst = false; elegirEstilo(c.dataset.estCard); });
   $("#main").querySelectorAll("[data-usa-est]").forEach(b => b.onclick = () => elegirEstilo(b.dataset.usaEst));
+  const cm = $("#copMuestras"); if (cm) cm.onclick = () => { navigator.clipboard.writeText(loteMuestras(Object.keys(ESTILOS_IMG).filter(k => !tieneMuestra(k)))); toast("Mensaje copiado: pégalo en ChatGPT y escribe «sigue» para cada muestra"); };
+  const sm = $("#subMuestras"); if (sm) { sm.onclick = () => $("#fileMuestras").click(); $("#fileMuestras").onchange = e => subirMuestras(e.target); }
   const ve = $("#verEstilos"); if (ve) ve.onclick = () => { guardaForm(); IMG.verEst = !IMG.verEst; render(); };
   const ai = $("#ambIdea"); if (ai) ai.onclick = async () => { const lb = libroSel(IMG.libro); await guardar("libros", { ...lb, ambiente_img: "" }, true); delete IMG.ambiente; render(); };
   const eo = $("#escenasOk"); if (eo) eo.onclick = () => { guardaForm(); IMG.escenasOk = true; guardarIMG(); render(); };
@@ -1621,7 +1657,7 @@ async function instalar() { if (!INSTALAR) return; INSTALAR.prompt(); await INST
 if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 
 // ---------- actualizaciones: nueva versión de la app y datos frescos de la Sheet ----------
-const APP_V = "44"; // súbelo junto con version.json en cada publicación
+const APP_V = "45"; // súbelo junto con version.json en cada publicación
 async function comprobarVersion() {
   try {
     const j = await (await fetch("version.json?t=" + Date.now(), { cache: "no-store" })).json();
