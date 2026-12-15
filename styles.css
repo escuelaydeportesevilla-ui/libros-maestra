@@ -512,3 +512,4 @@ textarea.guia-campo{min-height:110px}
 .lectura .dedicatoria .cuerpo{text-align:center;font-style:italic;max-width:440px;margin:40px auto}
 .lectura .dedicatoria .cuerpo p{text-indent:0}
 .lectura .dedicatoria .cuerpo>p:first-child::first-letter{float:none;font-family:inherit;font-size:inherit;line-height:inherit;padding:0;color:inherit}
+.est-col{display:flex;flex-direction:column;min-width:0}.est-desc{margin:4px 2px 0;font-size:12.5px;line-height:1.35;color:var(--suave)}.est-desc:empty{display:none}

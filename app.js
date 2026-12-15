@@ -1309,7 +1309,23 @@ const ESTILOS_IMG = {
   "plano técnico / infografía": "flat vector infographic style: simple geometric shapes, clear icons, generous white space, consistent line weight, educational and professional look, no text or lettering",
   "viñeta de humor": "humorous newspaper-cartoon style: loose expressive ink lines, flat colours or light watercolour wash, exaggerated funny poses and faces, lots of white space, warm and kind humour, no speech balloons, no text or lettering",
   "esquema de juego / diagrama de campo": "clean top-down sports diagram of a game or drill: simple court or field seen from above, children as coloured round markers, cones, balls and arrows showing movement, flat colours, clear and minimal like a coaching board, no text or lettering",
-  "fotografía realista": "realistic documentary photograph: natural light, authentic outdoor leisure and sports setting in Spain, candid moment, shallow depth of field, no text, no logos, no identifiable minors' faces in close-up"
+  "fotografía realista": "realistic documentary photograph: natural light, authentic outdoor leisure and sports setting in Spain, candid moment, shallow depth of field, no text, no logos, no identifiable minors' faces in close-up",
+  // Estilos sacados de las imágenes de referencia de Técnico (15-dic)
+  "bosque dorado": "painterly digital fantasy illustration: sunlit enchanted forest with golden light rays filtering through mist, soft atmospheric haze, warm ochre, amber and moss-green palette, small figures dwarfed by huge old trees, still water with mirror-like reflections, cinematic wide composition, gentle storybook wonder, no text or lettering",
+  "romance gótico": "digitally painted fantasy-romance book-cover illustration: elegant stylised figures with fine faces and flowing hair, rich jewel tones (crimson, emerald, deep teal), dark mottled textured background with a soft central glow and vignette, twisted thorny branches framing the edges, dramatic and intimate mood, smooth painterly rendering, no text or lettering",
+  "épica realista": "semi-realistic painted fantasy-adventure cover art: detailed characters in leather armour and cloaks, carefully rendered fabric, buckles and weapons, bright blue sky with soft clouds, castle towers and stone walls in the background, polished digital painting with crisp details and natural light, heroic young-adult mood, no text or lettering",
+  "lápiz de biblioteca": "soft graphite pencil illustration for a children's novel: monochrome grey tones, smooth blended shading, expressive children with large heads and big eyes, cosy detailed interiors with warm pools of light, gentle mystery and curiosity, classic middle-grade book interior style, no colour, no text or lettering",
+  "tinta rayada": "black-and-white ink illustration with pen hatching and cross-hatching: bold high-contrast blacks, dense textured line work, expressive loose figures, detailed everyday objects, graphic-novel look for young readers, white paper, no grey wash, no text or lettering",
+  "collage amarillo": "contemporary picture-book illustration: flat bold colours on a bright sunny yellow background, paper collage pieces with visible texture, coloured-pencil and crayon marks, simple charming characters with dot eyes and round glasses, origami-like paper birds, playful poetic mood, lots of open space, no text or lettering"
+};
+// Qué es cada estilo, en una línea, para elegir sin leer el prompt en inglés
+const ESTILOS_DESC = {
+  "bosque dorado": "Fantasía pintada: bosque con luz dorada, bruma y reflejos en el agua. Épico y mágico.",
+  "romance gótico": "Portada de fantasía romántica: figuras elegantes, colores joya, fondo oscuro con halo y ramas.",
+  "épica realista": "Aventura juvenil semirrealista: armaduras de cuero, cielo azul, castillos. Muy detallado.",
+  "lápiz de biblioteca": "Lápiz gris suave de novela infantil: niños expresivos, interiores acogedores, luz cálida.",
+  "tinta rayada": "Tinta en blanco y negro con rayado: alto contraste, aire de novela gráfica juvenil.",
+  "collage amarillo": "Álbum ilustrado: fondo amarillo, collage de papel, lápices de colores, personajes sencillos."
 };
 const estiloPorDefecto = l => (l.estilo_img && ESTILOS_IMG[l.estilo_img]) ? l.estilo_img : l.tipo === "profesional" ? "viñeta de humor" : l.estilo === "infantil" ? "acuarela suave" : "ilustración editorial";
 const AMBIENTES = {
@@ -1400,7 +1416,7 @@ VISTAS.imagenes = () => {
     ${campo("escenas", "Escenas (una por línea). Para otro estilo en una sola imagen: «Capítulo 3 [esquema]: …»", IMG.escenas ?? escenasDeLibro(l), "area")}
     <p class="ip-botones"><button type="button" class="b${hecho[0] ? " b2" : ""}" id="pedirEscenas">${ico("chispa")}Pedir escenas a Claude</button><a class="b b2" href="https://claude.ai/new" target="_blank" rel="noopener">Abrir Claude</a>${hecho[0] ? "" : `<button type="button" class="link" id="escenasOk">Estas escenas ya me valen →</button>`}</p>
     <details class="ip-ajustes"><summary>Ajustes de las imágenes: estilo ${esc(IMG.estilo || estiloPorDefecto(l))}, ${esc((IAS[IMG.ia || "chatgpt"] || [""])[0])}, personajes y ambiente</summary>
-      <div class="row">${selector("estilo", "Estilo", Object.keys(ESTILOS_IMG).map(k => [k, k]), IMG.estilo || estiloPorDefecto(l))}
+      <div class="row"><div class="est-col">${selector("estilo", "Estilo", Object.keys(ESTILOS_IMG).map(k => [k, k]), IMG.estilo || estiloPorDefecto(l))}<p class="est-desc" id="estDesc">${esc(ESTILOS_DESC[IMG.estilo || estiloPorDefecto(l)] || "")}</p></div>
         ${selector("ia", "Para qué IA", Object.entries(IAS).map(([k, [n]]) => [k, n]), IMG.ia || "chatgpt")}
         ${selector("formato", "Formato", [["3:2", "Apaisado 3:2"], ["16:9", "Panorámico 16:9"], ["1:1", "Cuadrado"], ["2:3", "Vertical 2:3 (portada)"]], IMG.formato || "3:2")}</div>
       ${campo("fijos", "Personajes o elementos que se repiten (uno por línea: «Nombre: cómo es»)", IMG.fijos ?? (l.fijos_img || fijosSaga), "area")}
@@ -1421,6 +1437,7 @@ VISTAS.imagenes_on = () => {
   const guardaForm = () => Object.assign(IMG, leer(f));
   $("[name=libro]").onchange = e => { IMG = { libro: e.target.value }; render(); };
   $("[name=escenas]").style.minHeight = "240px";
+  const se = $("[name=estilo]"); if (se) se.addEventListener("change", () => { const d = $("#estDesc"); if (d) d.textContent = ESTILOS_DESC[se.value] || ""; });
   const ai = $("#ambIdea"); if (ai) ai.onclick = async () => { const lb = libroSel(IMG.libro); await guardar("libros", { ...lb, ambiente_img: "" }, true); delete IMG.ambiente; render(); };
   const eo = $("#escenasOk"); if (eo) eo.onclick = () => { guardaForm(); IMG.escenasOk = true; guardarIMG(); render(); };
   $("[name=escenas]").addEventListener("change", () => { guardaForm(); IMG.escenasOk = true; guardarIMG(); render(); });
@@ -1511,7 +1528,7 @@ async function instalar() { if (!INSTALAR) return; INSTALAR.prompt(); await INST
 if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 
 // ---------- actualizaciones: nueva versión de la app y datos frescos de la Sheet ----------
-const APP_V = "34"; // súbelo junto con version.json en cada publicación
+const APP_V = "35"; // súbelo junto con version.json en cada publicación
 async function comprobarVersion() {
   try {
     const j = await (await fetch("version.json?t=" + Date.now(), { cache: "no-store" })).json();
