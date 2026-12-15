@@ -1616,7 +1616,7 @@ async function instalar() { if (!INSTALAR) return; INSTALAR.prompt(); await INST
 if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 
 // ---------- actualizaciones: nueva versión de la app y datos frescos de la Sheet ----------
-const APP_V = "42"; // súbelo junto con version.json en cada publicación
+const APP_V = "43"; // súbelo junto con version.json en cada publicación
 async function comprobarVersion() {
   try {
     const j = await (await fetch("version.json?t=" + Date.now(), { cache: "no-store" })).json();
