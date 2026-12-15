@@ -1314,6 +1314,12 @@ ${GEN.notas ? `\n${["mejorar", "resumir"].includes(GEN.tipo) ? "TEXTO:" : "INDIC
 // ---------- Prompts de imágenes (por libro) ----------
 const ESTILOS_IMG = {
   ...ESTILOS,
+  // Versiones sin edad fija de los estilos de la saga (la edad sale del libro); los detalles de personajes, en ESTILO_AFINADO
+  "manga": "manga and anime-inspired illustration technique: clean confident ink line art, cel shading with screentone textures, dynamic composition, no text or lettering",
+  "cómic": "European clear-line comic-book technique: bold even ink outlines, bright flat colours, clear readable staging, no speech balloons, no text or lettering",
+  "acuarela suave": "soft watercolour picture-book technique: gentle transparent washes, soft edges and colour blooms, warm light, tender cosy mood, no text or lettering",
+  "lápices de colores": "coloured-pencil picture-book technique: textured pencil strokes on grainy paper, warm soft palette, gentle layering, no text or lettering",
+  "3D tipo animación": "modern 3D animated-film rendering: soft global illumination, stylised rounded volumes, cinematic lighting, no text or lettering",
   "ilustración editorial": "modern editorial illustration: clean shapes, limited warm palette, subtle textures, friendly people of diverse ages, clear storytelling composition, no text or lettering",
   "plano técnico / infografía": "flat vector infographic style: simple geometric shapes, clear icons, generous white space, consistent line weight, educational and professional look, no text or lettering",
   "viñeta de humor": "humorous newspaper-cartoon style: loose expressive ink lines, flat colours or light watercolour wash, exaggerated funny poses and faces, lots of white space, warm and kind humour, no speech balloons, no text or lettering",
@@ -1352,6 +1358,10 @@ const ESTILO_AFINADO = {
   "lápices con humor": ["Characters as funny coloured-pencil designs: big heads on small bodies, oversized nose, tiny dot eyes, scruffy fluffy textures made of many pencil strokes, quirky mismatched clothes, white background", "smooth digital colour, anime eyes, realistic anatomy"],
   "garabato de libreta": ["Characters as kid-style doodles: stick-thin limbs, big round heads, circle eyes with dot pupils, a few hair lines, simple black ink lines of one weight on lined notebook paper, no shading", "colour, realistic proportions, detailed drawing"]
 };
+// Diversidad de personajes y variedad de planos (Técnico, 15-dic: «no generar imágenes prácticamente iguales»)
+const DIVERSIDAD = "Cast: every person is a clearly different individual — vary height, build (thin, tall, short, chubby, sturdy), face shape (narrow, round, long), skin tone, hair colour and style, glasses, freckles, braces, clothing and accessories; adults/leaders also differ in age, build and look. Specific gestures and facial expressions that fit the action, no repeated poses, nobody posing for the camera";
+const PLANOS = ["wide establishing shot showing the place", "medium shot at eye level", "close-up on hands and faces", "low-angle shot", "over-the-shoulder view", "high-angle view from above", "candid side view in motion", "two-person close shot with background activity"];
+const planoDe = (i, titulo, estilo) => /^(Portada|Contraportada)/.test(titulo) || /esquema|infografía/.test(estilo) ? "" : ` Framing: ${PLANOS[i % PLANOS.length]}, composition adapted to the topic of this scene.`;
 // Texto de estilo completo para los prompts: técnica + cómo son los personajes + qué evitar
 const estiloPrompt = k => { const a = ESTILO_AFINADO[k]; return `${ESTILOS_IMG[k]}${a ? `. ${a[0]}. Avoid: ${a[1]}, generic glossy cartoon look` : ""}. Keep exactly this rendering style for every character`; };
 // Qué es cada estilo, en una línea, para elegir sin leer el prompt en inglés
@@ -1407,7 +1417,7 @@ function ejemploEstilo(l, estilo) {
   const lin = String(IMG.escenas || escenasDeLibro(l)).split("\n").find(x => /^(Capítulo|Módulo|Unidad)/.test(x) && /:\s*\S/.test(x));
   const escena = lin ? lin.split(":").slice(1).join(":").trim() : `una escena que resuma el libro «${l.titulo}»: ${String(l.sinopsis || "").slice(0, 160)}`;
   const amb = IMG.ambiente ?? (l.ambiente_img || ambienteDesdeIdea(l));
-  return IAS[IMG.ia || "chatgpt"][1](`Scene: ${escena}.${amb ? " Setting: " + amb + "." : ""} Style: ${estiloPrompt(estilo)}.`, IMG.formato || "3:2");
+  return IAS[IMG.ia || "chatgpt"][1](`Scene: ${escena}.${amb ? " Setting: " + amb + "." : ""} ${DIVERSIDAD}. Style: ${estiloPrompt(estilo)}.`, IMG.formato || "3:2");
 }
 // Viñetas de muestra de cada estilo. Las de los estilos sacados de referencias (y los de la saga) están en la Sheet
 // (pestaña textos, clase "estilo", id est_<nombre>); para el resto, un dibujo sencillo hecho aquí que enseña la técnica.
@@ -1525,7 +1535,9 @@ REGLAS PARA TODAS LAS IMÁGENES
 - Estilo (igual en todas): ${estiloPrompt(IMG.estilo)}.
 - Si te adjunto una imagen de referencia, úsala SOLO para copiar la técnica: trazo, color, sombreado y cómo están dibujados los personajes (proporciones, ojos, caras). No copies su contenido ni sus personajes.
 ${IMG.ambiente ? `- Ambiente general: ${IMG.ambiente}.\n` : ""}${fijos ? `- Personajes y elementos que se repiten (mantén exactamente su aspecto en todas):\n${fijos.split("\n").map(x => "  · " + x).join("\n")}\n` : ""}- Sin ningún texto, letra, rótulo ni marca de agua dentro de la imagen.
-- Mantén coherencia de colores, luz y personajes entre una imagen y otra.
+- Mantén coherencia de estilo, colores y luz entre una imagen y otra; los personajes fijos de la lista, siempre iguales.
+- DIVERSIDAD (muy importante): en cada imagen, personas claramente distintas entre sí y distintas de las de otras imágenes, salvo los personajes fijos. Varía estatura, complexión (delgados, altos, bajos, gorditos, fuertes), forma de la cara (fina, redonda, alargada), tono de piel, pelo, gafas, pecas, aparatos, ropa y complementos. Los monitores y adultos también distintos (edad, complexión, aspecto). Gestos y expresiones propios de lo que está pasando; nada de poses repetidas ni de todos mirando a cámara.
+- VARIEDAD DE COMPOSICIÓN: cambia el plano y el encuadre según la temática de cada escena (general, medio, primer plano, desde arriba, contrapicado, por encima del hombro…). Que no parezcan la misma imagen con otro fondo.
 
 CÓMO TRABAJAMOS
 1. Genera SOLO la imagen 1 ahora.
@@ -1633,12 +1645,12 @@ VISTAS.imagenes_on = () => {
     if (lb && (lb.estilo_img !== IMG.estilo || (lb.ambiente_img || "") !== ambGuardar || (lb.fijos_img || "") !== (IMG.fijos || ""))) guardar("libros", { ...lb, estilo_img: IMG.estilo, ambiente_img: ambGuardar, fijos_img: IMG.fijos || "" }, true);
     const fijos = String(IMG.fijos || "").split("\n").map(x => x.split(":")).filter(x => x.length > 1 && x[1].trim()).map(([n, ...d]) => ({ nombre: n.trim(), aspecto: d.join(":").trim() }));
     const lineas = String(IMG.escenas || "").split("\n").map(x => x.trim()).filter(x => /:\s*\S/.test(x));
-    IMG.salida = lineas.map(x => {
+    IMG.salida = lineas.map((x, i) => {
       let [titulo, ...resto] = x.split(":"), escena = resto.join(":").trim(), estilo = IMG.estilo;
       const mm = titulo.match(/\[([^\]]+)\]/); // «Capítulo 3 [esquema]: …» cambia el estilo solo en esa imagen
       if (mm) { const k = Object.keys(ESTILOS_IMG).find(e => norm(e).startsWith(norm(mm[1]).trim())); if (k) estilo = k; titulo = titulo.replace(mm[0], "").trim(); }
       const usar = fijos.filter(p => escena.toLowerCase().includes(p.nombre.toLowerCase()));
-      const base0 = `Scene: ${escena}.${IMG.ambiente ? " Setting: " + IMG.ambiente + "." : ""}${usar.length ? " Characters: " + usar.map(p => `${p.nombre}: ${p.aspecto}`).join(". ") + "." : ""} Style: ${estiloPrompt(estilo)}.`;
+      const base0 = `Scene: ${escena}.${IMG.ambiente ? " Setting: " + IMG.ambiente + "." : ""}${usar.length ? " Characters: " + usar.map(p => `${p.nombre}: ${p.aspecto}`).join(". ") + " (keep these recurring characters exactly as described)." : ""} ${/esquema/.test(estilo) ? "" : DIVERSIDAD + "."}${planoDe(i, titulo, estilo)} Style: ${estiloPrompt(estilo)}.`;
       const base = base0, fmt = /^Portada/.test(titulo) ? "2:3" : IMG.formato;
       return { titulo: titulo.trim(), escena, fmt, estilo, archivo: archivoDe(titulo.trim()), texto: IAS[IMG.ia || "chatgpt"][1](base, fmt) };
     });
@@ -1706,7 +1718,7 @@ async function instalar() { if (!INSTALAR) return; INSTALAR.prompt(); await INST
 if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 
 // ---------- actualizaciones: nueva versión de la app y datos frescos de la Sheet ----------
-const APP_V = "49"; // súbelo junto con version.json en cada publicación
+const APP_V = "50"; // súbelo junto con version.json en cada publicación
 async function comprobarVersion() {
   try {
     const j = await (await fetch("version.json?t=" + Date.now(), { cache: "no-store" })).json();
