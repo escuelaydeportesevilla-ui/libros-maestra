@@ -137,3 +137,31 @@ window.piezasDeLibro = function (libro) {
   });
   return out.filter(x => !ocultas.includes(x));
 };
+
+// ---------- Forma de escribir común a todos los libros (Técnico, 15-dic) ----------
+// Sale del método usado en «Campamentos con alma». Entra en todos los encargos (contextoLibro) y se ve en «Cómo se trabaja».
+window.PREMISAS = {
+  todos: [
+    "Voz del autor: si ya hay texto suyo, consérvalo y mejóralo; corrige, ordena y completa, pero no lo reescribas desde cero.",
+    "Abre cada capítulo con una escena o anécdota concreta (un momento real, con hora, lugar y personas) antes de explicar nada.",
+    "Lo que no sepas, invéntalo verosímil pero márcalo entre [corchetes] para que el autor lo corrija o lo cambie por algo vivido.",
+    "Sin repeticiones: cada idea se cuenta una vez, en su capítulo; en los demás, se remite a él («como vimos en el capítulo 3»).",
+    "Hilo y continuidad: los personajes, lugares y objetos que aparecen vuelven a cruzarse en otros capítulos, con los mismos nombres y rasgos.",
+    "Cada capítulo cierra con algo que se lleva el lector (ver el cierre según el tipo de libro).",
+    "Español de España, frases claras, ejemplos cercanos al deporte, el ocio y el tiempo libre."
+  ],
+  ficcion: [
+    "Cierre de capítulo: una reflexión breve del personaje guía y, al final del libro, «Preguntas para pensar» que inviten a pensar sin dar la respuesta.",
+    "Adapta a la edad del lector la longitud de las frases, el vocabulario y la cantidad de texto por capítulo."
+  ],
+  tecnico: [
+    "Cierre de capítulo: «🛠️ En la práctica» (una tarea, ficha o pauta concreta para aplicarlo mañana) y «📌 Para llevar» (3 a 5 ideas clave en lista).",
+    "Normativa al día y citada con su nombre y año (ley, decreto u orden); si no estás seguro de que sigue vigente, márcalo con [comprobar].",
+    "Casos reales y recursos prácticos (fichas, listas, tablas) donde ayuden a usar el libro como manual.",
+    "Rigor sin tecnicismos y con algo de humor cuando encaje; sin diagnósticos ni psicología aplicada."
+  ]
+};
+window.premisasDe = function (libro) {
+  const fic = ["cuento", "juvenil"].includes(libro.tipo);
+  return [...PREMISAS.todos, ...(fic ? PREMISAS.ficcion : PREMISAS.tecnico)];
+};

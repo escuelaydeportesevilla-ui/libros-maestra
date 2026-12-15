@@ -702,6 +702,9 @@ VISTAS.guia = () => `<div class="cabecera"><div><p class="eyebrow">Escritorio</p
   </section>
   <h3 class="guia-tit">El camino de un libro</h3>
   <div class="etapas">${ETAPAS.map((e, i) => `<section class="etapa"><div class="etapa-num">${i + 1}</div><div><p class="eyebrow">${esc(e.estado)}</p><h4>${esc(e.titulo)}</h4>${pasosHTML(e.pasos)}</div></section>`).join("")}</div>
+  <section class="panel reglas"><h3>Nuestra forma de escribir</h3><p class="muted">Va dentro de todos los encargos que copias para Claude, así que no tienes que repetirlo.</p><ul>${PREMISAS.todos.map(p => `<li>${esc(p)}</li>`).join("")}</ul>
+    <p><b>En cuentos y novelas juveniles:</b></p><ul>${PREMISAS.ficcion.map(p => `<li>${esc(p)}</li>`).join("")}</ul>
+    <p><b>En manuales, guías y libros para profesionales o familias:</b></p><ul>${PREMISAS.tecnico.map(p => `<li>${esc(p)}</li>`).join("")}</ul></section>
   <section class="panel reglas"><h3>Reglas de oro</h3><ul>
     <li><b>Los textos se guardan siempre desde la app</b>, pegándolos en su pieza. No los escribas a mano en la Sheet.</li>
     <li><b>Un hilo de Claude por libro.</b> Así Claude recuerda todo lo que habéis decidido de ese libro.</li>
@@ -1075,7 +1078,10 @@ Tono de escritura: ${TONOS[l.tono || t.tono] || TONOS.cercano}
 Extensión prevista: ${l.capitulos || t.capitulos} capítulos o módulos
 Idea o sinopsis: ${l.sinopsis || "(sin sinopsis aún)"}${ideasDe(l).length ? `\nIdeas añadidas después (tenlas en cuenta):\n${ideasDe(l).map(i => "- " + i.texto).join("\n")}` : ""}
 ${s ? `Saga: ${s.titulo}. Mensaje: ${s.mensaje}. Trama común: ${s.trama}\n` : ""}${l.normativa ? `Normativa de referencia indicada por el autor:\n${l.normativa}\n` : ""}${a.nombre ? `Autor: ${a.nombre}${a.titulacion ? ", " + a.titulacion : ""}${a.experiencia ? ". Experiencia: " + a.experiencia : ""}\n` : ""}
-CRITERIO EDITORIAL DE ESTE TIPO DE LIBRO: ${t.cierre}${l.criterio ? `\n\nCRITERIO PROPIO DE ESTE LIBRO (manda sobre el anterior si chocan):\n${l.criterio}` : ""}`;
+CRITERIO EDITORIAL DE ESTE TIPO DE LIBRO: ${t.cierre}
+
+NUESTRA FORMA DE ESCRIBIR (vale para todos los libros):
+${premisasDe(l).map(p => "- " + p).join("\n")}${l.criterio ? `\n\nCRITERIO PROPIO DE ESTE LIBRO (manda sobre el anterior si chocan):\n${l.criterio}` : ""}`;
 }
 function promptPieza(l, pieza) {
   const t = TIPOS_LIBRO[l.tipo] || TIPOS_LIBRO.cuento, a = DB.autores.find(x => x.id === l.autor) || {};
@@ -1604,7 +1610,7 @@ async function instalar() { if (!INSTALAR) return; INSTALAR.prompt(); await INST
 if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 
 // ---------- actualizaciones: nueva versión de la app y datos frescos de la Sheet ----------
-const APP_V = "39"; // súbelo junto con version.json en cada publicación
+const APP_V = "40"; // súbelo junto con version.json en cada publicación
 async function comprobarVersion() {
   try {
     const j = await (await fetch("version.json?t=" + Date.now(), { cache: "no-store" })).json();
