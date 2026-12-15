@@ -1310,26 +1310,27 @@ const ESTILOS_IMG = {
   "viñeta de humor": "humorous newspaper-cartoon style: loose expressive ink lines, flat colours or light watercolour wash, exaggerated funny poses and faces, lots of white space, warm and kind humour, no speech balloons, no text or lettering",
   "esquema de juego / diagrama de campo": "clean top-down sports diagram of a game or drill: simple court or field seen from above, children as coloured round markers, cones, balls and arrows showing movement, flat colours, clear and minimal like a coaching board, no text or lettering",
   "fotografía realista": "realistic documentary photograph: natural light, authentic outdoor leisure and sports setting in Spain, candid moment, shallow depth of field, no text, no logos, no identifiable minors' faces in close-up",
-  // Estilos sacados de las imágenes de referencia de Técnico (15-dic)
-  "bosque dorado": "painterly digital fantasy illustration: sunlit enchanted forest with golden light rays filtering through mist, soft atmospheric haze, warm ochre, amber and moss-green palette, small figures dwarfed by huge old trees, still water with mirror-like reflections, cinematic wide composition, gentle storybook wonder, no text or lettering",
-  "romance gótico": "digitally painted fantasy-romance book-cover illustration: elegant stylised figures with fine faces and flowing hair, rich jewel tones (crimson, emerald, deep teal), dark mottled textured background with a soft central glow and vignette, twisted thorny branches framing the edges, dramatic and intimate mood, smooth painterly rendering, no text or lettering",
-  "épica realista": "semi-realistic painted fantasy-adventure cover art: detailed characters in leather armour and cloaks, carefully rendered fabric, buckles and weapons, bright blue sky with soft clouds, castle towers and stone walls in the background, polished digital painting with crisp details and natural light, heroic young-adult mood, no text or lettering",
-  "lápiz de biblioteca": "soft graphite pencil illustration for a children's novel: monochrome grey tones, smooth blended shading, expressive children with large heads and big eyes, cosy detailed interiors with warm pools of light, gentle mystery and curiosity, classic middle-grade book interior style, no colour, no text or lettering",
-  "tinta rayada": "black-and-white ink illustration with pen hatching and cross-hatching: bold high-contrast blacks, dense textured line work, expressive loose figures, detailed everyday objects, graphic-novel look for young readers, white paper, no grey wash, no text or lettering",
-  "collage amarillo": "contemporary picture-book illustration: flat bold colours on a bright sunny yellow background, paper collage pieces with visible texture, coloured-pencil and crayon marks, simple charming characters with dot eyes and round glasses, origami-like paper birds, playful poetic mood, lots of open space, no text or lettering",
-  "animal con lápices": "whimsical coloured-pencil character illustration: anthropomorphic animal standing upright, scruffy fluffy fur drawn with fine sketchy pencil strokes, big friendly nose and tiny dot eyes, colourful mismatched clothes (jacket, patterned tie, jeans, sneakers), warm saturated colours with visible pencil texture, light shading, plain white background, charming and funny children's-book character design, no text or lettering",
-  "diario garabato": "hand-drawn doodle style like a kid's school diary: simple black ink cartoon line drawings, very thin uniform lines, big round heads, dot or circle eyes, exaggerated noses and messy hair, minimal shading with a few solid black areas, characters on lined notebook paper with faint blue ruled lines, no colour, funny and expressive, no text or lettering"
+  // Estilos sacados de las imágenes de referencia de Técnico (15-dic). Solo describen la técnica visual:
+  // qué se ve (personajes, lugares, objetos) sale siempre de la escena y del contexto del libro.
+  "fantasía luminosa": "painterly digital illustration technique: soft atmospheric haze, glowing golden backlight and light rays, warm luminous palette of amber, ochre and soft greens, gentle depth with blurred background layers, cinematic wide framing, smooth blended brushwork, sense of wonder, no text or lettering",
+  "pintura de colores joya": "smooth digital painting technique of a book cover: elegant stylised figures with refined features, rich saturated jewel tones (crimson, emerald, deep teal), dark mottled textured backdrop with a soft central glow and vignette, decorative framing at the edges, dramatic intimate lighting, no text or lettering",
+  "realismo pictórico": "semi-realistic polished digital painting technique: carefully rendered textures, fabrics and materials, crisp details, natural daylight, clear bright sky tones, believable proportions and lighting, heroic young-adult cover finish, no text or lettering",
+  "lápiz gris": "soft graphite pencil drawing technique: monochrome grey tones only, smooth blended shading, expressive characters with slightly large heads and big eyes, warm pools of light rendered in pencil, gentle classic children's-novel interior look, no colour, no text or lettering",
+  "tinta rayada": "black ink pen technique with hatching and cross-hatching: bold high-contrast blacks, dense textured line work, loose expressive drawing, graphic-novel look for young readers, white paper, no grey wash, no colour, no text or lettering",
+  "collage de papel": "contemporary picture-book technique: flat bold colours, cut-paper collage shapes with visible paper texture, coloured-pencil and crayon marks, simple charming characters with dot eyes, one strong bright background colour, playful poetic mood, plenty of open space, no text or lettering",
+  "lápices de colores": "coloured-pencil illustration technique: fine sketchy pencil strokes with visible grain, fluffy textures drawn with many small lines, warm saturated colours, light shading, characters with simple dot eyes and slightly exaggerated proportions, isolated on a plain white background, whimsical and funny children's-book character design, no text or lettering",
+  "garabato de libreta": "hand-drawn doodle technique like a kid's school diary: simple black ink cartoon lines of thin uniform weight, round heads, dot or circle eyes, exaggerated simple features, minimal shading with a few solid black areas, drawn on lined notebook paper with faint blue ruled lines, no colour, funny and expressive, no text or lettering"
 };
 // Qué es cada estilo, en una línea, para elegir sin leer el prompt en inglés
 const ESTILOS_DESC = {
-  "bosque dorado": "Fantasía pintada: bosque con luz dorada, bruma y reflejos en el agua. Épico y mágico.",
-  "romance gótico": "Portada de fantasía romántica: figuras elegantes, colores joya, fondo oscuro con halo y ramas.",
-  "épica realista": "Aventura juvenil semirrealista: armaduras de cuero, cielo azul, castillos. Muy detallado.",
-  "lápiz de biblioteca": "Lápiz gris suave de novela infantil: niños expresivos, interiores acogedores, luz cálida.",
-  "tinta rayada": "Tinta en blanco y negro con rayado: alto contraste, aire de novela gráfica juvenil.",
-  "collage amarillo": "Álbum ilustrado: fondo amarillo, collage de papel, lápices de colores, personajes sencillos.",
-  "animal con lápices": "Personaje animal humanizado a lápices de colores: pelo despeinado, ropa colorida, fondo blanco.",
-  "diario garabato": "Garabatos a tinta negra sobre papel de libreta pautado, como un diario dibujado por un chaval."
+  "fantasía luminosa": "Pintura digital con bruma y contraluz dorado. Cálida, cinematográfica y mágica.",
+  "pintura de colores joya": "Pintura de portada: figuras elegantes, colores joya intensos, fondo oscuro texturizado con halo.",
+  "realismo pictórico": "Pintura digital semirrealista y pulida: texturas y detalles cuidados, luz natural.",
+  "lápiz gris": "Lápiz de grafito en grises, sombreado suave. Aire de novela infantil clásica.",
+  "tinta rayada": "Tinta negra con rayado y trama, alto contraste. Aire de novela gráfica juvenil.",
+  "collage de papel": "Álbum ilustrado: colores planos, recortes de papel con textura y lápices de colores.",
+  "lápices de colores": "Lápices de colores con trazo visible, colores cálidos, personajes simpáticos sobre fondo blanco.",
+  "garabato de libreta": "Garabatos a tinta negra, línea fina, sobre papel de libreta pautado."
 };
 const estiloPorDefecto = l => (l.estilo_img && ESTILOS_IMG[l.estilo_img]) ? l.estilo_img : l.tipo === "profesional" ? "viñeta de humor" : l.estilo === "infantil" ? "acuarela suave" : "ilustración editorial";
 const AMBIENTES = {
@@ -1532,7 +1533,7 @@ async function instalar() { if (!INSTALAR) return; INSTALAR.prompt(); await INST
 if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 
 // ---------- actualizaciones: nueva versión de la app y datos frescos de la Sheet ----------
-const APP_V = "36"; // súbelo junto con version.json en cada publicación
+const APP_V = "37"; // súbelo junto con version.json en cada publicación
 async function comprobarVersion() {
   try {
     const j = await (await fetch("version.json?t=" + Date.now(), { cache: "no-store" })).json();
