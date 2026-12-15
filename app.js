@@ -1330,6 +1330,30 @@ const ESTILOS_IMG = {
   "lápices con humor": "coloured-pencil illustration technique: fine sketchy pencil strokes with visible grain, fluffy textures drawn with many small lines, warm saturated colours, light shading, characters with simple dot eyes and slightly exaggerated proportions, isolated on a plain white background, whimsical and funny children's-book character design, no text or lettering",
   "garabato de libreta": "hand-drawn doodle technique like a kid's school diary: simple black ink cartoon lines of thin uniform weight, round heads, dot or circle eyes, exaggerated simple features, minimal shading with a few solid black areas, drawn on lined notebook paper with faint blue ruled lines, no colour, funny and expressive, no text or lettering"
 };
+// Cómo se dibujan los PERSONAJES en cada estilo y qué evitar, para que ChatGPT no ponga siempre su personaje genérico
+// (cara redonda brillante, ojos grandes con brillo, piel lisa de plástico) con otro filtro encima.
+const ESTILO_AFINADO = {
+  "manga": ["Characters drawn as Japanese manga: slim elongated bodies, small pointed chin, large almond eyes with sharp highlights, spiky or strand-separated hair, thin variable-weight black ink outlines, cel shading in 2 tones, speed lines or screentone dots in the background", "soft painterly shading, round chubby Western cartoon faces, 3D look"],
+  "cómic": ["Characters drawn as Franco-Belgian comics: clear-line style with uniform black outlines, simple readable faces with dot or small oval eyes and a big nose, flat bright colours with no gradients, solid backgrounds with simple perspective", "painterly textures, soft gradients, glossy highlights, anime eyes"],
+  "acuarela suave": ["Characters drawn in loose watercolour: simple rounded shapes, tiny dot eyes and rosy cheeks, minimal pencil outline or none, visible paper grain, colour blooms and soft bleeding edges, lots of white paper left unpainted", "crisp digital outlines, saturated colours, detailed realistic faces, glossy digital finish"],
+  "lápices de colores": ["Characters drawn with coloured pencils on textured paper: visible directional strokes and paper tooth everywhere, simple sweet faces with dot eyes, gentle layered colours, slightly uneven hand-drawn outlines", "smooth digital gradients, airbrushed skin, vector lines"],
+  "3D tipo animación": ["Characters as a modern 3D animated film: stylised proportions with big heads, large expressive eyes, soft subsurface-scattered skin, rounded volumes, cinematic rim light and depth of field", "flat 2D drawing, ink outlines, paper textures"],
+  "ilustración editorial": ["Characters as flat editorial illustration: simplified geometric bodies, faces with minimal or no features, long limbs, limited palette of 4-5 colours, grain texture overlay, strong graphic composition", "detailed realistic faces, big cartoon eyes, 3D shading"],
+  "plano técnico / infografía": ["People as simple flat pictogram figures or icons, no facial details, consistent line weight, clean shapes on a light background, layout like an educational infographic", "detailed characters, painterly textures, perspective scenes"],
+  "viñeta de humor": ["Characters as a newspaper humour cartoon: loose wobbly black ink lines drawn quickly, exaggerated big noses and feet, dot eyes, rubbery poses, flat colour or light watercolour wash that does not fill the lines exactly, plenty of white", "polished digital rendering, glossy anime eyes, realistic proportions"],
+  "esquema de juego / diagrama de campo": ["Strict top-down view; players are small coloured circles or tokens, no faces, with arrows, cones and dashed paths like a coach's tactics board", "perspective view, drawn characters, scenery"],
+  "fotografía realista": ["Real photograph: real people with natural skin texture, ordinary clothes, candid unposed moment, natural light, shallow depth of field, slight film grain", "illustration, cartoon, CGI, over-smooth skin"],
+  "fantasía luminosa": ["Characters small in the frame and painted, not drawn: soft brush edges, faces only lightly suggested, figures defined by light and silhouette against glowing haze, rich atmospheric depth", "ink outlines, cartoon faces, flat colours"],
+  "pintura de colores joya": ["Characters as a painted fantasy-romance cover: elegant adult or teenage proportions, refined narrow faces, half-closed eyes, flowing hair rendered strand by strand, dramatic lighting on skin, textured painterly background with vignette", "cartoon proportions, round childish faces, flat colours"],
+  "realismo pictórico": ["Characters semi-realistic: correct human anatomy and proportions, detailed faces with real features, rendered fabrics, leather and metal, painterly but polished finish like a young-adult novel cover", "big heads, cartoon eyes, flat colours, chibi proportions"],
+  "lápiz gris": ["Characters drawn in graphite only: slightly large heads, big round eyes with simple pupils, soft blended pencil shading, fine hatching on clothes and backgrounds, detailed environments drawn in pencil, greyscale only", "any colour, ink outlines, digital gloss"],
+  "tinta rayada": ["Characters drawn with a pen: black ink only on white, dense hatching and cross-hatching for all shadows, expressive slightly scruffy linework, high contrast, no grey tones", "colour, soft shading, smooth digital lines"],
+  "collage de papel": ["Characters made of cut paper shapes: very simple bodies, small round heads, dot eyes and round glasses-like details, no outlines, visible paper and crayon textures, big flat areas of one strong background colour", "detailed faces, gradients, realistic proportions, 3D"],
+  "lápices con humor": ["Characters as funny coloured-pencil designs: big heads on small bodies, oversized nose, tiny dot eyes, scruffy fluffy textures made of many pencil strokes, quirky mismatched clothes, white background", "smooth digital colour, anime eyes, realistic anatomy"],
+  "garabato de libreta": ["Characters as kid-style doodles: stick-thin limbs, big round heads, circle eyes with dot pupils, a few hair lines, simple black ink lines of one weight on lined notebook paper, no shading", "colour, realistic proportions, detailed drawing"]
+};
+// Texto de estilo completo para los prompts: técnica + cómo son los personajes + qué evitar
+const estiloPrompt = k => { const a = ESTILO_AFINADO[k]; return `${ESTILOS_IMG[k]}${a ? `. ${a[0]}. Avoid: ${a[1]}, generic glossy cartoon look` : ""}. Keep exactly this rendering style for every character`; };
 // Qué es cada estilo, en una línea, para elegir sin leer el prompt en inglés
 const ESTILOS_DESC = {
   "manga": "Manga: línea limpia, ojos grandes, expresiones marcadas, para preadolescentes.",
@@ -1383,7 +1407,7 @@ function ejemploEstilo(l, estilo) {
   const lin = String(IMG.escenas || escenasDeLibro(l)).split("\n").find(x => /^(Capítulo|Módulo|Unidad)/.test(x) && /:\s*\S/.test(x));
   const escena = lin ? lin.split(":").slice(1).join(":").trim() : `una escena que resuma el libro «${l.titulo}»: ${String(l.sinopsis || "").slice(0, 160)}`;
   const amb = IMG.ambiente ?? (l.ambiente_img || ambienteDesdeIdea(l));
-  return IAS[IMG.ia || "chatgpt"][1](`Scene: ${escena}.${amb ? " Setting: " + amb + "." : ""} Style: ${ESTILOS_IMG[estilo]}.`, IMG.formato || "3:2");
+  return IAS[IMG.ia || "chatgpt"][1](`Scene: ${escena}.${amb ? " Setting: " + amb + "." : ""} Style: ${estiloPrompt(estilo)}.`, IMG.formato || "3:2");
 }
 // Viñetas de muestra de cada estilo. Las de los estilos sacados de referencias (y los de la saga) están en la Sheet
 // (pestaña textos, clase "estilo", id est_<nombre>); para el resto, un dibujo sencillo hecho aquí que enseña la técnica.
@@ -1417,7 +1441,7 @@ CÓMO TRABAJAMOS
 3. Cuando yo escriba «sigue», genera la siguiente de la lista sin preguntarme nada más.
 
 LISTA
-${estilos.map((k, i) => `${i + 1}. muestra_${slugEstilo(k)}.png · Estilo: ${k === "esquema de juego / diagrama de campo" ? "top-down view of the same camp scene as a simple diagram. " : ""}${ESTILOS_IMG[k]}`).join("\n")}`;
+${estilos.map((k, i) => `${i + 1}. muestra_${slugEstilo(k)}.png · Estilo: ${k === "esquema de juego / diagrama de campo" ? "top-down view of the same camp scene as a simple diagram. " : ""}${estiloPrompt(k)}`).join("\n")}`;
 }
 // Al subir muestras se abre un cuadro para revisar a qué estilo va cada imagen. Se reconocen por su nombre
 // (muestra_manga.png); si ChatGPT las descargó con otro nombre («ChatGPT Image…»), se proponen en el orden de la lista.
@@ -1498,7 +1522,8 @@ function loteChatGPT(l) {
   return `Vas a ilustrar mi libro «${l.titulo}» (${(TIPOS_LIBRO[l.tipo] || {}).nombre || ""}, para ${l.destinatario}). Necesito ${IMG.salida.length} imágenes.
 
 REGLAS PARA TODAS LAS IMÁGENES
-- Estilo (igual en todas): ${ESTILOS_IMG[IMG.estilo]}.
+- Estilo (igual en todas): ${estiloPrompt(IMG.estilo)}.
+- Si te adjunto una imagen de referencia, úsala SOLO para copiar la técnica: trazo, color, sombreado y cómo están dibujados los personajes (proporciones, ojos, caras). No copies su contenido ni sus personajes.
 ${IMG.ambiente ? `- Ambiente general: ${IMG.ambiente}.\n` : ""}${fijos ? `- Personajes y elementos que se repiten (mantén exactamente su aspecto en todas):\n${fijos.split("\n").map(x => "  · " + x).join("\n")}\n` : ""}- Sin ningún texto, letra, rótulo ni marca de agua dentro de la imagen.
 - Mantén coherencia de colores, luz y personajes entre una imagen y otra.
 
@@ -1508,7 +1533,7 @@ CÓMO TRABAJAMOS
 3. Cuando yo escriba «sigue», genera la siguiente de la lista, sin preguntarme nada más. Si escribo «repite», vuelve a hacer la última con el mismo estilo.
 
 LISTA
-${IMG.salida.map((p, i) => `${i + 1}. ${p.archivo}${p.estilo !== IMG.estilo ? ` · ESTILO DISTINTO: ${ESTILOS_IMG[p.estilo]}` : ""} · formato ${p.fmt === "2:3" ? "vertical" : p.fmt === "1:1" ? "cuadrado" : "horizontal"} (${p.fmt}) · ${p.escena}`).join("\n")}`;
+${IMG.salida.map((p, i) => `${i + 1}. ${p.archivo}${p.estilo !== IMG.estilo ? ` · ESTILO DISTINTO: ${estiloPrompt(p.estilo)}` : ""} · formato ${p.fmt === "2:3" ? "vertical" : p.fmt === "1:1" ? "cuadrado" : "horizontal"} (${p.fmt}) · ${p.escena}`).join("\n")}`;
 }
 // Un momento concreto del texto de la pieza (primeras frases del primer párrafo narrativo), para que la imagen cuente lo que pasa
 // en ese capítulo y no algo genérico. Se saltan títulos, listas, tablas, recuadros 🔑/💡 y líneas solo en cursiva o negrita.
@@ -1548,7 +1573,7 @@ VISTAS.imagenes = () => {
       <p class="est-rec-tit">🎨 Estilo de este libro: <b>${esc(usa)}</b> ${esRec ? '<span class="tag">recomendado</span>' : '<span class="tag">elegido por ti</span>'}</p>
       <p class="est-rec-por">${esc(ESTILOS_DESC[usa] || "")} ${r0 ? (esRec ? `Te lo recomiendo porque ${esc(r0.por)}.` : `Mi recomendación era «${esc(r0.estilo)}» (porque ${esc(r0.por)}).`) : ""}${alt ? ` Otras opciones que encajan: ${alt}.` : ""}</p>
       <p class="est-rec-ej-tit">Ejemplo para probar en ChatGPT con una escena de tu libro, en estilo «${esc(usa)}»:</p><pre class="est-rec-ej" id="estEj">${esc(ejemploEstilo(l, usa))}</pre>
-      <p class="ip-botones"><button type="button" class="b" id="copEj">Copiar el ejemplo</button><button type="button" class="b b2" id="verEstilos">🎨 ${IMG.verEst ? "Ocultar los estilos" : `Cambiar de estilo (${Object.keys(ESTILOS_IMG).length})`}</button><button type="button" class="b b2" id="pedirEstilo">${ico("chispa")}Pedir recomendación a Claude</button></p>
+      <p class="ip-botones"><button type="button" class="b" id="copEj">Copiar el ejemplo</button>${tieneMuestra(usa) ? `<a class="b b2" href="${esc(vinetaEstilo(usa))}" download="referencia_${slugEstilo(usa)}.jpg" title="Adjúntala en ChatGPT junto al mensaje: copiará la técnica y la forma de dibujar a los personajes">⬇ Imagen de referencia</a>` : ""}<button type="button" class="b b2" id="verEstilos">🎨 ${IMG.verEst ? "Ocultar los estilos" : `Cambiar de estilo (${Object.keys(ESTILOS_IMG).length})`}</button><button type="button" class="b b2" id="pedirEstilo">${ico("chispa")}Pedir recomendación a Claude</button></p>
       ${IMG.verEst ? `${(() => { const faltan = Object.keys(ESTILOS_IMG).filter(k => !tieneMuestra(k)); return `<div class="est-muestras"><span>${faltan.length ? `<b>${faltan.length} estilos</b> solo tienen un boceto. Crea una muestra real de cada uno en ChatGPT (misma escena para todos) y súbelas aquí.` : "Todos los estilos tienen muestra. Puedes cambiar cualquiera subiendo otra con el nombre muestra_<estilo>.png."}</span>
         ${faltan.length ? `<button type="button" class="b peq" id="copMuestras">1 · Copiar mensaje para ChatGPT</button><a class="b b2 peq" href="https://chatgpt.com/" target="_blank" rel="noopener">Abrir ChatGPT</a>` : ""}<button type="button" class="b b2 peq" id="subMuestras">${faltan.length ? "2 · " : ""}Subir muestras</button><input type="file" id="fileMuestras" accept="image/*,.zip,application/zip" multiple hidden></div>`; })()}<div class="est-grid">${Object.keys(ESTILOS_IMG).map(k => `<button type="button" class="est-card${k === usa ? " on" : ""}" data-est-card="${esc(k)}" title="${esc(ESTILOS_DESC[k] || "")}">${k === usa ? '<span class="est-ok">✓ Elegido</span>' : r0 && k === r0.estilo ? '<span class="est-ok est-ok-rec">Recomendado</span>' : ""}${vinetaEstilo(k) ? `<img src="${esc(vinetaEstilo(k))}" alt="" loading="lazy">` : `<span class="est-sin">🎨</span>`}<b>${esc(k)}${tieneMuestra(k) ? "" : ' <span class="est-boceto">boceto</span>'}</b><small>${esc(ESTILOS_DESC[k] || "")}</small></button>`).join("")}</div>` : ""}</div>`; })()}
     ${campo("escenas", "Escenas (una por línea). Para otro estilo en una sola imagen: «Capítulo 3 [esquema]: …»", String(IMG.escenas ?? "").trim() ? IMG.escenas : escenasDeLibro(l), "area")}
@@ -1564,7 +1589,8 @@ VISTAS.imagenes = () => {
     <p class="ip-botones"><button class="b${hecho[1] ? " b2" : ""}">${IMG.salida ? "Volver a crear" : "Crear prompts"}</button>${IMG.salida ? ` <span class="muted">${IMG.salida.length} imágenes preparadas</span>` : ""}</p>`, "app")}
   </form>
   ${paso(2, gpt ? "Genera las imágenes en ChatGPT" : "Genera las imágenes", !IMG.salida ? `<p class="ip-ayuda">Primero crea las instrucciones (paso 2).</p>` : gpt ? `<p class="ip-ayuda">Copia el mensaje, abre ChatGPT y pégalo en un chat nuevo. Hará la primera imagen; para cada siguiente escribe <b>«sigue»</b>. Descarga cada imagen con el nombre que te indica (portada, capitulo_5…).</p>
-    <p class="ip-botones"><button class="b${hecho[2] ? " b2" : ""} grande" id="copiarLote">${ico("copiar")}Copiar mensaje para ChatGPT</button><a class="b b2" href="https://chatgpt.com/" target="_blank" rel="noopener">Abrir ChatGPT</a></p>
+    ${tieneMuestra(IMG.estilo) ? `<p class="ip-ayuda">💡 <b>Para que copie mejor el estilo</b>, descarga la imagen de referencia y adjúntala en ChatGPT junto al mensaje: tomará de ella la técnica y la forma de dibujar a los personajes, no su contenido.</p>` : ""}
+    <p class="ip-botones"><button class="b${hecho[2] ? " b2" : ""} grande" id="copiarLote">${ico("copiar")}Copiar mensaje para ChatGPT</button>${tieneMuestra(IMG.estilo) ? `<a class="b b2" href="${esc(vinetaEstilo(IMG.estilo))}" download="referencia_${slugEstilo(IMG.estilo)}.jpg">⬇ Imagen de referencia</a>` : ""}<a class="b b2" href="https://chatgpt.com/" target="_blank" rel="noopener">Abrir ChatGPT</a></p>
     <details><summary>Ver o copiar las instrucciones una a una</summary><p><button class="b b2 peq" id="copiarT">Copiar todas por separado</button> <button class="b b2 peq" id="guardarT">Guardar en la Biblioteca</button></p>${IMG.salida.map((p, i) => `<div class="prompt"><b>${esc(p.titulo)}</b> <button class="b b2" data-cp="${i}" style="padding:3px 10px;font-size:12px">Copiar</button><pre>${esc(p.texto)}</pre></div>`).join("")}</details>`
     : `<p class="ip-ayuda">Copia cada instrucción en tu IA de imágenes y descarga cada imagen con el nombre de su pieza.</p><p class="ip-botones"><button class="b" id="copiarT">Copiar todas</button> <button class="b b2" id="guardarT">Guardar en la Biblioteca</button></p>${IMG.salida.map((p, i) => `<div class="prompt"><b>${esc(p.titulo)}</b> <button class="b b2" data-cp="${i}" style="padding:3px 10px;font-size:12px">Copiar</button><pre>${esc(p.texto)}</pre></div>`).join("")}`, "gpt")}
   ${paso(3, "Sube las imágenes al libro", `<p class="ip-ayuda">Elige todas las imágenes descargadas a la vez (o un zip). La app pone cada una en su pieza por su nombre y te deja revisarlo antes de guardar.</p>
@@ -1612,7 +1638,7 @@ VISTAS.imagenes_on = () => {
       const mm = titulo.match(/\[([^\]]+)\]/); // «Capítulo 3 [esquema]: …» cambia el estilo solo en esa imagen
       if (mm) { const k = Object.keys(ESTILOS_IMG).find(e => norm(e).startsWith(norm(mm[1]).trim())); if (k) estilo = k; titulo = titulo.replace(mm[0], "").trim(); }
       const usar = fijos.filter(p => escena.toLowerCase().includes(p.nombre.toLowerCase()));
-      const base0 = `Scene: ${escena}.${IMG.ambiente ? " Setting: " + IMG.ambiente + "." : ""}${usar.length ? " Characters: " + usar.map(p => `${p.nombre}: ${p.aspecto}`).join(". ") + "." : ""} Style: ${ESTILOS_IMG[estilo]}.`;
+      const base0 = `Scene: ${escena}.${IMG.ambiente ? " Setting: " + IMG.ambiente + "." : ""}${usar.length ? " Characters: " + usar.map(p => `${p.nombre}: ${p.aspecto}`).join(". ") + "." : ""} Style: ${estiloPrompt(estilo)}.`;
       const base = base0, fmt = /^Portada/.test(titulo) ? "2:3" : IMG.formato;
       return { titulo: titulo.trim(), escena, fmt, estilo, archivo: archivoDe(titulo.trim()), texto: IAS[IMG.ia || "chatgpt"][1](base, fmt) };
     });
@@ -1680,7 +1706,7 @@ async function instalar() { if (!INSTALAR) return; INSTALAR.prompt(); await INST
 if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 
 // ---------- actualizaciones: nueva versión de la app y datos frescos de la Sheet ----------
-const APP_V = "48"; // súbelo junto con version.json en cada publicación
+const APP_V = "49"; // súbelo junto con version.json en cada publicación
 async function comprobarVersion() {
   try {
     const j = await (await fetch("version.json?t=" + Date.now(), { cache: "no-store" })).json();
