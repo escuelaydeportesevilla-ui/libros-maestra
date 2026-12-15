@@ -37,7 +37,11 @@ const ICON = {
 const ico = (n, cls = "") => `<svg class="ico ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICON[n] || ""}</svg>`;
 
 // ---------- almacenamiento ----------
-function guardarLocal() { localStorage.setItem(LS, JSON.stringify(DB)); }
+// Copia local para abrir rápido. Si no cabe (muchas imágenes), se guarda sin imágenes: la Sheet las tiene y vuelven al cargar.
+function guardarLocal() {
+  try { localStorage.setItem(LS, JSON.stringify(DB)); }
+  catch { try { localStorage.setItem(LS, JSON.stringify({ ...DB, textos: DB.textos.filter(t => !/^(imagen|portada)$/.test(t.clase)) })); } catch {} }
+}
 function estado(txt, cls = "") { const s = $("#sync"); if (s) { s.innerHTML = `<i></i>${txt}`; s.className = "sync " + cls; } }
 function toast(t) { const el = $("#toast"); el.textContent = t; el.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove("show"), 1800); }
 
@@ -187,10 +191,14 @@ let LIBRO = null;
 let FILTRO_CAT = "", FILTRO_EST = "";
 
 const idImagen = (l, pieza) => pieza === "Portada" ? "pt_" + l.id : "im_" + l.id + "_" + pieza.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\w]+/g, "_").toLowerCase();
-const imagenPieza = (l, pieza) => pieza === "Portada" ? portadaImg(l) : ((DB.textos.find(t => t.id === idImagen(l, pieza)) || {}).contenido || "");
+// Las imágenes grandes van repartidas en dos celdas (contenido + contenido2), porque una celda de la Sheet admite ~50.000 caracteres
+// Corte en una letra o cifra: si la segunda parte empezara por «+» o «=», la Sheet la tomaría por una fórmula
+const partirImg = img => { let k = Math.min(45000, img.length); while (k > 44000 && k < img.length && !/[A-Za-z0-9]/.test(img[k])) k--; return { contenido: img.slice(0, k), contenido2: img.slice(k) }; };
+const imgDe = t => t ? (t.contenido || "") + (t.contenido2 || "") : "";
+const imagenPieza = (l, pieza) => pieza === "Portada" ? portadaImg(l) : imgDe(DB.textos.find(t => t.id === idImagen(l, pieza)));
 async function subirImagenPieza(l, pieza, file) {
-  const img = await reducirImagen(file, pieza === "Portada" ? 300 : 520);
-  await guardar("textos", { id: idImagen(l, pieza), libro: l.id, saga: l.saga || "", nino: "", tipo: pieza, clase: pieza === "Portada" ? "portada" : "imagen", titulo: `Imagen · ${pieza}`, contenido: img, fecha: new Date().toISOString() });
+  const img = await reducirImagen(file, pieza === "Portada" ? 300 : 900, pieza === "Portada" ? 45000 : 90000);
+  await guardar("textos", { id: idImagen(l, pieza), libro: l.id, saga: l.saga || "", nino: "", tipo: pieza, clase: pieza === "Portada" ? "portada" : "imagen", titulo: `Imagen · ${pieza}`, ...partirImg(img), fecha: new Date().toISOString() });
 }
 // Subida en bloque: la app reparte las imágenes por su nombre (portada, contraportada, modulo_3, cap-02, 05…) y el resto en orden
 const norm = x => String(x).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
@@ -554,7 +562,7 @@ async function quitarImagenPieza(l, pieza) {
   const id = idImagen(l, pieza); DB.textos = DB.textos.filter(t => t.id !== id); guardarLocal();
   if (API) try { await api({ action: "delete", tabla: "textos", id }); } catch {}
 }
-const portadaImg = l => (DB.textos.find(t => t.clase === "portada" && t.libro === l.id) || {}).contenido || "";
+const portadaImg = l => imgDe(DB.textos.find(t => t.clase === "portada" && t.libro === l.id));
 function portada(l, grande = false) {
   const t = TIPOS_LIBRO[l.tipo] || TIPOS_LIBRO.cuento, img = portadaImg(l);
   // Mientras no esté maquetada (sin PDF ni terminada), la imagen es solo la ilustración: la app le pone el título encima.
@@ -1276,9 +1284,21 @@ CÓMO TRABAJAMOS
 LISTA
 ${IMG.salida.map((p, i) => `${i + 1}. ${p.archivo}${p.estilo !== IMG.estilo ? ` · ESTILO DISTINTO: ${ESTILOS_IMG[p.estilo]}` : ""} · formato ${p.fmt === "2:3" ? "vertical" : p.fmt === "1:1" ? "cuadrado" : "horizontal"} (${p.fmt}) · ${p.escena}`).join("\n")}`;
 }
+// Un momento concreto del texto de la pieza (primeras frases del primer párrafo narrativo), para que la imagen cuente lo que pasa
+// en ese capítulo y no algo genérico. Se saltan títulos, listas, tablas, recuadros 🔑/💡 y líneas solo en cursiva o negrita.
+function momentoDe(texto) {
+  const pars = String(texto || "").split(/\n\s*\n|\n(?=#)/).map(x => x.replace(/\n/g, " ").trim())
+    .filter(x => x && !/^(#|[-*•>|]|\d+[.)]\s|🔑|💡|\*\*[^*]+\*\*$|\*[^*]+\*$|_[^_]+_$)/.test(x) && x.split(/\s+/).length >= 18);
+  if (!pars.length) return "";
+  const narr = pars.find(x => /\b(yo|me|mi|nos|recuerdo|aquel|aquella|llegó|llegamos|dijo|miró|noche|mañana)\b/i.test(x)) || pars[0];
+  const limpio = narr.replace(/\*\*|__|\*|_/g, "").replace(/\s+/g, " ");
+  let out = ""; for (const f of limpio.match(/[^.!?…]+[.!?…]+["»”]?|[^.!?…]+$/g) || []) { if ((out + f).length > 260 && out) break; out += f; }
+  return out.trim().slice(0, 300);
+}
 const escenasDeLibro = l => piezasDeLibro(l).filter(p => /^(Portada|Contraportada|Capítulo|Módulo|Unidad)/.test(p)).map(p => {
-  const tx = textoPieza(l, p), tit = tx ? (tx.contenido.split("\n").find(x => x.trim()) || "").replace(/^#+\s*/, "").slice(0, 80) : "";
-  return `${p}: ${p === "Portada" ? `imagen principal del libro «${l.titulo}»${l.lema ? " (" + l.lema + ")" : ""}, que transmita su idea: ${String(l.sinopsis || "").slice(0, 140)}` : p === "Contraportada" ? "escena tranquila y cercana, mismo estilo que la portada" : tit ? "escena clave de «" + tit + "»" : ""}`;
+  const tx = textoPieza(l, p), lin = tx ? tx.contenido.split("\n").filter(x => x.trim()) : [];
+  const tit = (lin[0] || "").replace(/^#+\s*/, "").replace(/\*/g, "").slice(0, 90), mom = tx ? momentoDe(tx.contenido) : "";
+  return `${p}: ${p === "Portada" ? `imagen principal del libro «${l.titulo}»${l.lema ? " (" + l.lema + ")" : ""}, que transmita su idea: ${String(l.sinopsis || "").slice(0, 140)}` : p === "Contraportada" ? "escena tranquila y cercana, mismo estilo que la portada" : mom ? `${tit ? "«" + tit + "». " : ""}Ilustra este momento concreto del texto: «${mom}»` : tit ? "escena clave de «" + tit + "»" : ""}`;
 }).join("\n");
 VISTAS.imagenes = () => {
   const l = libroSel(IMG.libro);
@@ -1408,7 +1428,7 @@ async function instalar() { if (!INSTALAR) return; INSTALAR.prompt(); await INST
 if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 
 // ---------- actualizaciones: nueva versión de la app y datos frescos de la Sheet ----------
-const APP_V = "31"; // súbelo junto con version.json en cada publicación
+const APP_V = "32"; // súbelo junto con version.json en cada publicación
 async function comprobarVersion() {
   try {
     const j = await (await fetch("version.json?t=" + Date.now(), { cache: "no-store" })).json();
@@ -1451,7 +1471,7 @@ setInterval(comprobarVersion, 5 * 60 * 1000);
 
 
 // ---------- portada: reducir la imagen para guardarla en la Sheet (máx. ~45.000 caracteres por celda) ----------
-function reducirImagen(file, ancho = 300) {
+function reducirImagen(file, ancho = 300, max = 45000) {
   return new Promise((ok, mal) => {
     const url = URL.createObjectURL(file), im = new Image();
     im.onload = () => {
@@ -1460,7 +1480,7 @@ function reducirImagen(file, ancho = 300) {
         const c = document.createElement("canvas"); c.width = w; c.height = Math.round(im.height * w / im.width);
         c.getContext("2d").drawImage(im, 0, 0, c.width, c.height);
         out = c.toDataURL("image/jpeg", q);
-        if (out.length < 45000) break;
+        if (out.length < max) break;
         if (q > .55) q -= .08; else w = Math.round(w * .85);
       }
       URL.revokeObjectURL(url); ok(out);
