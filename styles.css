@@ -534,3 +534,6 @@ textarea.guia-campo{min-height:110px}
 .est-alt{display:inline-flex;align-items:center;gap:4px;vertical-align:middle}
 .est-alt img{width:30px;height:20px;object-fit:cover;border-radius:3px}
 .est-rec-ej-tit{clear:left}
+.est-uso{font-size:13px;color:var(--suave);margin:2px 0 8px!important}
+.est-rec .est-grid{margin-top:6px}
+.est-card small{font-size:10.5px;line-height:1.3;color:var(--suave);padding:0 2px 3px}

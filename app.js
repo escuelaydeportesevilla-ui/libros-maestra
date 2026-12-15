@@ -1489,12 +1489,13 @@ VISTAS.imagenes = () => {
     <div class="row">${selector("libro", "Libro", librosOrden().map(x => [x.id, x.titulo]), l.id)}</div>
     ${(() => { const rec = recomendarEstilos(l), r0 = rec[0], usa = IMG.estilo || estiloPorDefecto(l); return r0 ? `<div class="est-rec">${vinetaEstilo(r0.estilo) ? `<img class="est-rec-img" src="${esc(vinetaEstilo(r0.estilo))}" alt="">` : ""}<p class="est-rec-tit">🎨 Estilo recomendado para este libro: <b>${esc(r0.estilo)}</b>${usa === r0.estilo ? ' <span class="tag">en uso</span>' : ""}</p>
       <p class="est-rec-por">Porque ${esc(r0.por)}. ${esc(ESTILOS_DESC[r0.estilo] || "")}${rec.length > 1 ? ` También encajan: ${rec.slice(1).map(r => `<button type="button" class="link est-alt" data-usa-est="${esc(r.estilo)}">${vinetaEstilo(r.estilo) ? `<img src="${esc(vinetaEstilo(r.estilo))}" alt="">` : ""}${esc(r.estilo)}</button>`).join(", ")}.` : ""}</p>
-      <p class="est-rec-ej-tit">Ejemplo para probar en ChatGPT con una escena de tu libro:</p><pre class="est-rec-ej" id="estEj">${esc(ejemploEstilo(l, IMG.estRec || r0.estilo))}</pre>
-      <p class="ip-botones">${usa === r0.estilo ? "" : `<button type="button" class="b" data-usa-est="${esc(r0.estilo)}">Usar «${esc(r0.estilo)}»</button>`}<button type="button" class="b b2" id="copEj">Copiar el ejemplo</button><button type="button" class="b b2" id="pedirEstilo">${ico("chispa")}Pedir recomendación a Claude</button></p></div>` : ""; })()}
+      <p class="est-rec-ej-tit">Ejemplo para probar en ChatGPT con una escena de tu libro, en estilo «${esc(IMG.estRec || r0.estilo)}»:</p><pre class="est-rec-ej" id="estEj">${esc(ejemploEstilo(l, IMG.estRec || r0.estilo))}</pre>
+      <p class="ip-botones">${usa === r0.estilo ? "" : `<button type="button" class="b" data-usa-est="${esc(r0.estilo)}">Usar «${esc(r0.estilo)}»</button>`}<button type="button" class="b b2" id="copEj">Copiar el ejemplo</button><button type="button" class="b b2" id="pedirEstilo">${ico("chispa")}Pedir recomendación a Claude</button><button type="button" class="b b2" id="verEstilos">🎨 ${IMG.verEst ? "Ocultar los estilos" : `Ver todos los estilos (${Object.keys(ESTILOS_IMG).length})`}</button></p>
+      <p class="est-uso">Estilo elegido ahora: <b>${esc(usa)}</b></p>
+      ${IMG.verEst ? `<div class="est-grid">${Object.keys(ESTILOS_IMG).map(k => `<button type="button" class="est-card${k === usa ? " on" : ""}" data-est-card="${esc(k)}" title="${esc(ESTILOS_DESC[k] || "")}">${vinetaEstilo(k) ? `<img src="${esc(vinetaEstilo(k))}" alt="" loading="lazy">` : `<span class="est-sin">🎨</span>`}<b>${esc(k)}</b><small>${esc(ESTILOS_DESC[k] || "")}</small></button>`).join("")}</div>` : ""}</div>` : ""; })()}
     ${campo("escenas", "Escenas (una por línea). Para otro estilo en una sola imagen: «Capítulo 3 [esquema]: …»", IMG.escenas ?? escenasDeLibro(l), "area")}
     <p class="ip-botones"><button type="button" class="b${hecho[0] ? " b2" : ""}" id="pedirEscenas">${ico("chispa")}Pedir escenas a Claude</button><a class="b b2" href="https://claude.ai/new" target="_blank" rel="noopener">Abrir Claude</a>${hecho[0] ? "" : `<button type="button" class="link" id="escenasOk">Estas escenas ya me valen →</button>`}</p>
     <details class="ip-ajustes"><summary>Ajustes de las imágenes: estilo ${esc(IMG.estilo || estiloPorDefecto(l))}, ${esc((IAS[IMG.ia || "chatgpt"] || [""])[0])}, personajes y ambiente</summary>
-      <p class="est-grid-tit">Elige un estilo (pulsa la viñeta):</p><div class="est-grid">${Object.keys(ESTILOS_IMG).map(k => `<button type="button" class="est-card${k === (IMG.estilo || estiloPorDefecto(l)) ? " on" : ""}" data-est-card="${esc(k)}" title="${esc(ESTILOS_DESC[k] || "")}">${vinetaEstilo(k) ? `<img src="${esc(vinetaEstilo(k))}" alt="" loading="lazy">` : `<span class="est-sin">🎨</span>`}<b>${esc(k)}</b></button>`).join("")}</div>
       <div class="row"><div class="est-col">${selector("estilo", "Estilo", Object.keys(ESTILOS_IMG).map(k => [k, k]), IMG.estilo || estiloPorDefecto(l))}<p class="est-desc" id="estDesc">${esc(ESTILOS_DESC[IMG.estilo || estiloPorDefecto(l)] || "")}</p></div>
         ${selector("ia", "Para qué IA", Object.entries(IAS).map(([k, [n]]) => [k, n]), IMG.ia || "chatgpt")}
         ${selector("formato", "Formato", [["3:2", "Apaisado 3:2"], ["16:9", "Panorámico 16:9"], ["1:1", "Cuadrado"], ["2:3", "Vertical 2:3 (portada)"]], IMG.formato || "3:2")}</div>
@@ -1517,7 +1518,9 @@ VISTAS.imagenes_on = () => {
   $("[name=libro]").onchange = e => { IMG = { libro: e.target.value }; render(); };
   $("[name=escenas]").style.minHeight = "240px";
   const se = $("[name=estilo]"), marcaEst = () => { const d = $("#estDesc"); if (d) d.textContent = ESTILOS_DESC[se.value] || ""; $("#main").querySelectorAll("[data-est-card]").forEach(c => c.classList.toggle("on", c.dataset.estCard === se.value)); };
-  if (se) { se.addEventListener("change", marcaEst); $("#main").querySelectorAll("[data-est-card]").forEach(c => c.onclick = () => { se.value = c.dataset.estCard; marcaEst(); }); }
+  if (se) se.addEventListener("change", () => { guardaForm(); IMG.estilo = se.value; marcaEst(); });
+  $("#main").querySelectorAll("[data-est-card]").forEach(c => c.onclick = () => { guardaForm(); IMG.estilo = IMG.estRec = c.dataset.estCard; render(); toast("Estilo elegido: " + IMG.estilo); });
+  const ve = $("#verEstilos"); if (ve) ve.onclick = () => { guardaForm(); IMG.verEst = !IMG.verEst; render(); };
   const ai = $("#ambIdea"); if (ai) ai.onclick = async () => { const lb = libroSel(IMG.libro); await guardar("libros", { ...lb, ambiente_img: "" }, true); delete IMG.ambiente; render(); };
   const eo = $("#escenasOk"); if (eo) eo.onclick = () => { guardaForm(); IMG.escenasOk = true; guardarIMG(); render(); };
   $("[name=escenas]").addEventListener("change", () => { guardaForm(); IMG.escenasOk = true; guardarIMG(); render(); });
@@ -1613,7 +1616,7 @@ async function instalar() { if (!INSTALAR) return; INSTALAR.prompt(); await INST
 if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 
 // ---------- actualizaciones: nueva versión de la app y datos frescos de la Sheet ----------
-const APP_V = "41"; // súbelo junto con version.json en cada publicación
+const APP_V = "42"; // súbelo junto con version.json en cada publicación
 async function comprobarVersion() {
   try {
     const j = await (await fetch("version.json?t=" + Date.now(), { cache: "no-store" })).json();
