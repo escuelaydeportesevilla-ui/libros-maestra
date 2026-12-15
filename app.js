@@ -1428,8 +1428,11 @@ async function subirMuestras(input) {
   fs = fs.filter(f => !/\.zip$/i.test(f.name) && (/^image\//.test(f.type) || /\.(png|jpe?g|webp|gif|avif|heic)$/i.test(f.name)));
   if (!fs.length) return toast("No he encontrado imágenes en lo que has subido");
   const claves = Object.keys(ESTILOS_IMG), usadas = new Set();
-  const lista = fs.map(f => { const nom = norm(f.name.replace(/\.[^.]+$/, "")).replace(/^muestra[_\s-]*/, "").replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
-    const k = claves.find(c => slugEstilo(c) === nom) || claves.filter(c => nom.startsWith(slugEstilo(c))).sort((a, b) => slugEstilo(b).length - slugEstilo(a).length)[0] || "";
+  // Lo que va tras «muestra» en el nombre («… muestra animación 3d.png»); también vale una palabra clave del estilo
+  const ALIAS = { humor: "viñeta de humor", realista: "fotografía realista", foto: "fotografía realista", editorial: "ilustración editorial", infografia: "plano técnico / infografía", diagrama: "esquema de juego / diagrama de campo", esquema: "esquema de juego / diagrama de campo", "3d": "3D tipo animación", animacion: "3D tipo animación", lapices: "lápices de colores", lapieces: "lápices de colores" };
+  const lista = fs.map(f => { const base = norm(f.name.replace(/\.[^.]+$/, "")).replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, ""), nom = (base.match(/muestra_(.+)$/) || [, base])[1];
+    const k = claves.find(c => slugEstilo(c) === nom) || claves.filter(c => nom.startsWith(slugEstilo(c))).sort((a, b) => slugEstilo(b).length - slugEstilo(a).length)[0]
+      || claves.find(c => slugEstilo(c).startsWith(nom) && nom.length > 3) || ALIAS[Object.keys(ALIAS).find(w => nom.split("_").includes(w))] || "";
     if (k) usadas.add(k); return { f, k }; });
   const libres = claves.filter(k => !tieneMuestra(k) && !usadas.has(k));
   lista.filter(x => !x.k).sort((a, b) => (a.f.lastModified || 0) - (b.f.lastModified || 0) || a.f.name.localeCompare(b.f.name, "es", { numeric: true })).forEach(x => { x.k = libres.shift() || ""; });
@@ -1676,7 +1679,7 @@ async function instalar() { if (!INSTALAR) return; INSTALAR.prompt(); await INST
 if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 
 // ---------- actualizaciones: nueva versión de la app y datos frescos de la Sheet ----------
-const APP_V = "46"; // súbelo junto con version.json en cada publicación
+const APP_V = "47"; // súbelo junto con version.json en cada publicación
 async function comprobarVersion() {
   try {
     const j = await (await fetch("version.json?t=" + Date.now(), { cache: "no-store" })).json();
