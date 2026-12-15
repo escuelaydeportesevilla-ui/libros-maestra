@@ -1318,20 +1318,64 @@ const ESTILOS_IMG = {
   "lápiz gris": "soft graphite pencil drawing technique: monochrome grey tones only, smooth blended shading, expressive characters with slightly large heads and big eyes, warm pools of light rendered in pencil, gentle classic children's-novel interior look, no colour, no text or lettering",
   "tinta rayada": "black ink pen technique with hatching and cross-hatching: bold high-contrast blacks, dense textured line work, loose expressive drawing, graphic-novel look for young readers, white paper, no grey wash, no colour, no text or lettering",
   "collage de papel": "contemporary picture-book technique: flat bold colours, cut-paper collage shapes with visible paper texture, coloured-pencil and crayon marks, simple charming characters with dot eyes, one strong bright background colour, playful poetic mood, plenty of open space, no text or lettering",
-  "lápices de colores": "coloured-pencil illustration technique: fine sketchy pencil strokes with visible grain, fluffy textures drawn with many small lines, warm saturated colours, light shading, characters with simple dot eyes and slightly exaggerated proportions, isolated on a plain white background, whimsical and funny children's-book character design, no text or lettering",
+  "lápices con humor": "coloured-pencil illustration technique: fine sketchy pencil strokes with visible grain, fluffy textures drawn with many small lines, warm saturated colours, light shading, characters with simple dot eyes and slightly exaggerated proportions, isolated on a plain white background, whimsical and funny children's-book character design, no text or lettering",
   "garabato de libreta": "hand-drawn doodle technique like a kid's school diary: simple black ink cartoon lines of thin uniform weight, round heads, dot or circle eyes, exaggerated simple features, minimal shading with a few solid black areas, drawn on lined notebook paper with faint blue ruled lines, no colour, funny and expressive, no text or lettering"
 };
 // Qué es cada estilo, en una línea, para elegir sin leer el prompt en inglés
 const ESTILOS_DESC = {
+  "manga": "Manga: línea limpia, ojos grandes, expresiones marcadas, para preadolescentes.",
+  "cómic": "Cómic europeo: contornos de tinta y colores planos y vivos.",
+  "acuarela suave": "Acuarela suave de álbum infantil: manchas de color tiernas y formas redondeadas.",
+  "lápices de colores": "Lápices de colores de álbum infantil: trazo con textura y paleta cálida y suave.",
+  "3D tipo animación": "3D de película de animación: luz suave y personajes redondeados.",
+  "ilustración editorial": "Ilustración editorial moderna: formas limpias, paleta cálida limitada, muy versátil.",
+  "plano técnico / infografía": "Infografía plana: iconos y formas simples, aspecto profesional y didáctico.",
+  "viñeta de humor": "Viñeta de humor: tinta suelta, color plano, poses exageradas y simpáticas.",
+  "esquema de juego / diagrama de campo": "Esquema visto desde arriba: campo, conos, flechas y niños como fichas.",
+  "fotografía realista": "Fotografía documental realista con luz natural.",
   "fantasía luminosa": "Pintura digital con bruma y contraluz dorado. Cálida, cinematográfica y mágica.",
   "pintura de colores joya": "Pintura de portada: figuras elegantes, colores joya intensos, fondo oscuro texturizado con halo.",
   "realismo pictórico": "Pintura digital semirrealista y pulida: texturas y detalles cuidados, luz natural.",
   "lápiz gris": "Lápiz de grafito en grises, sombreado suave. Aire de novela infantil clásica.",
   "tinta rayada": "Tinta negra con rayado y trama, alto contraste. Aire de novela gráfica juvenil.",
   "collage de papel": "Álbum ilustrado: colores planos, recortes de papel con textura y lápices de colores.",
-  "lápices de colores": "Lápices de colores con trazo visible, colores cálidos, personajes simpáticos sobre fondo blanco.",
+  "lápices con humor": "Lápices de colores con trazo visible, colores cálidos, personajes simpáticos sobre fondo blanco.",
   "garabato de libreta": "Garabatos a tinta negra, línea fina, sobre papel de libreta pautado."
 };
+// Recomienda estilos según el libro: tipo, destinatarios, edad, tono e idea. Devuelve los 3 mejores con el porqué.
+function recomendarEstilos(l) {
+  const t = norm([l.tipo, (TIPOS_LIBRO[l.tipo] || {}).nombre, l.destinatario, l.titulo, l.lema, l.sinopsis, l.tono, l.estilo, ...ideasDe(l).map(i => i.texto)].join(" "));
+  const pts = {}, por = {};
+  const da = (estilos, n, motivo) => estilos.forEach(e => { if (!ESTILOS_IMG[e]) return; pts[e] = (pts[e] || 0) + n; (por[e] = por[e] || []).includes(motivo) || por[e].push(motivo); });
+  const hay = re => re.test(t), edad = (t.match(/\b(\d{1,2})\s*(?:a|-)\s*(\d{1,2})\s*anos\b/) || t.match(/\b(\d{1,2})\s*anos\b/) || []).slice(1).map(Number).filter(Boolean);
+  const peq = l.tipo === "cuento" || hay(/infantil|primeros lectores|preescolar/) || (edad.length && Math.max(...edad) <= 8);
+  const mayores = hay(/adolescen|joven(es)? adult|young|bachiller|universit/) || (edad.length && Math.min(...edad) >= 13);
+  const medianos = !mayores && (hay(/juvenil|preadolesc|primaria/) || (edad.length && Math.min(...edad) >= 8 && Math.max(...edad) <= 13));
+  const tecnico = ["profesional", "formacion", "universitario"].includes(l.tipo) || hay(/manual|guia|curso|formacion|monitor|entrenador|docente|profesional/);
+  if (peq) da(["acuarela suave", "collage de papel", "lápices de colores", "lápices con humor"], 5, "es para niños pequeños");
+  if (medianos) da(["cómic", "lápiz gris", "tinta rayada", "garabato de libreta", "manga"], 4, "es para lectores de 8 a 12 años");
+  if (mayores) da(["realismo pictórico", "manga", "pintura de colores joya", "tinta rayada"], 4, "es para adolescentes o adultos jóvenes");
+  if (tecnico) da(["ilustración editorial", "viñeta de humor", "plano técnico / infografía", "fotografía realista"], 4, "es un libro de trabajo para profesionales");
+  if (l.tipo === "familias") da(["ilustración editorial", "acuarela suave", "lápices de colores"], 4, "es para familias");
+  if (hay(/humor|canalla|divertid|risa|gracios|sin anestesia|no morir/) || l.tono === "humor") da(["viñeta de humor", "garabato de libreta", "lápices con humor", "cómic"], 3, "tiene un tono de humor");
+  if (hay(/magia|mago|hada|reino|rey|caballero|dragon|fantas|encantad|leyenda/)) da(["fantasía luminosa", "realismo pictórico", "acuarela suave"], 3, "tiene fantasía o magia");
+  if (hay(/amor|romance|enamor|pasion/)) da(["pintura de colores joya"], 4, "tiene romance");
+  if (hay(/aventura|batalla|viaje|heroe|epic|mision/)) da(["realismo pictórico", "cómic", "fantasía luminosa"], 2, "es una historia de aventura");
+  if (hay(/misterio|secreto|investig|biblioteca|detective|enigma/)) da(["lápiz gris", "tinta rayada"], 3, "tiene misterio");
+  if (hay(/diario|cole|colegio|instituto|amigos|clase/)) da(["garabato de libreta", "lápiz gris"], 2, "pasa en el cole o con amigos");
+  if (hay(/campamento|naturaleza|monte|sierra|bosque|rio|aire libre|excursion/)) da(["acuarela suave", "fantasía luminosa", "ilustración editorial"], 2, "pasa en la naturaleza");
+  if (hay(/emocion|alma|sentimiento|ternura|vinculo/)) da(["acuarela suave", "lápiz gris", "collage de papel"], 2, "tiene un tono emocional");
+  if (hay(/deporte|entren|futbol|baloncesto|equipo|partido/)) da(["viñeta de humor", "cómic", "esquema de juego / diagrama de campo"], 2, "va de deporte");
+  if (!Object.keys(pts).length) da(["ilustración editorial", "acuarela suave", "lápices de colores"], 1, "es una opción versátil");
+  return Object.keys(pts).sort((a, b) => pts[b] - pts[a]).slice(0, 3).map(e => ({ estilo: e, por: por[e].slice(0, 2).join(" y ") }));
+}
+// Prompt de ejemplo para probar un estilo con una escena real del libro (la primera escena de capítulo, o la idea)
+function ejemploEstilo(l, estilo) {
+  const lin = String(IMG.escenas || escenasDeLibro(l)).split("\n").find(x => /^(Capítulo|Módulo|Unidad)/.test(x) && /:\s*\S/.test(x));
+  const escena = lin ? lin.split(":").slice(1).join(":").trim() : `una escena que resuma el libro «${l.titulo}»: ${String(l.sinopsis || "").slice(0, 160)}`;
+  const amb = IMG.ambiente ?? (l.ambiente_img || ambienteDesdeIdea(l));
+  return IAS[IMG.ia || "chatgpt"][1](`Scene: ${escena}.${amb ? " Setting: " + amb + "." : ""} Style: ${ESTILOS_IMG[estilo]}.`, IMG.formato || "3:2");
+}
 const estiloPorDefecto = l => (l.estilo_img && ESTILOS_IMG[l.estilo_img]) ? l.estilo_img : l.tipo === "profesional" ? "viñeta de humor" : l.estilo === "infantil" ? "acuarela suave" : "ilustración editorial";
 const AMBIENTES = {
   formacion: "actividades de ocio y tiempo libre al aire libre: campamentos, juegos, naturaleza, grupos de niños y jóvenes con sus monitores",
@@ -1418,6 +1462,10 @@ VISTAS.imagenes = () => {
   <form id="g">
   ${paso(0, "Revisa las escenas", `<p class="ip-ayuda">Una línea por imagen: «Pieza: qué se ve». Las de abajo son un punto de partida. Para que sean buenas: pulsa <b>«Pedir escenas a Claude»</b>, pégalo en el hilo del libro y <b>sustituye este cuadro</b> por lo que te devuelva.</p>
     <div class="row">${selector("libro", "Libro", librosOrden().map(x => [x.id, x.titulo]), l.id)}</div>
+    ${(() => { const rec = recomendarEstilos(l), r0 = rec[0], usa = IMG.estilo || estiloPorDefecto(l); return r0 ? `<div class="est-rec"><p class="est-rec-tit">🎨 Estilo recomendado para este libro: <b>${esc(r0.estilo)}</b>${usa === r0.estilo ? ' <span class="tag">en uso</span>' : ""}</p>
+      <p class="est-rec-por">Porque ${esc(r0.por)}. ${esc(ESTILOS_DESC[r0.estilo] || "")}${rec.length > 1 ? ` También encajan: ${rec.slice(1).map(r => `<button type="button" class="link" data-usa-est="${esc(r.estilo)}">${esc(r.estilo)}</button>`).join(", ")}.` : ""}</p>
+      <p class="est-rec-ej-tit">Ejemplo para probar en ChatGPT con una escena de tu libro:</p><pre class="est-rec-ej" id="estEj">${esc(ejemploEstilo(l, IMG.estRec || r0.estilo))}</pre>
+      <p class="ip-botones">${usa === r0.estilo ? "" : `<button type="button" class="b" data-usa-est="${esc(r0.estilo)}">Usar «${esc(r0.estilo)}»</button>`}<button type="button" class="b b2" id="copEj">Copiar el ejemplo</button><button type="button" class="b b2" id="pedirEstilo">${ico("chispa")}Pedir recomendación a Claude</button></p></div>` : ""; })()}
     ${campo("escenas", "Escenas (una por línea). Para otro estilo en una sola imagen: «Capítulo 3 [esquema]: …»", IMG.escenas ?? escenasDeLibro(l), "area")}
     <p class="ip-botones"><button type="button" class="b${hecho[0] ? " b2" : ""}" id="pedirEscenas">${ico("chispa")}Pedir escenas a Claude</button><a class="b b2" href="https://claude.ai/new" target="_blank" rel="noopener">Abrir Claude</a>${hecho[0] ? "" : `<button type="button" class="link" id="escenasOk">Estas escenas ya me valen →</button>`}</p>
     <details class="ip-ajustes"><summary>Ajustes de las imágenes: estilo ${esc(IMG.estilo || estiloPorDefecto(l))}, ${esc((IAS[IMG.ia || "chatgpt"] || [""])[0])}, personajes y ambiente</summary>
@@ -1446,6 +1494,11 @@ VISTAS.imagenes_on = () => {
   const ai = $("#ambIdea"); if (ai) ai.onclick = async () => { const lb = libroSel(IMG.libro); await guardar("libros", { ...lb, ambiente_img: "" }, true); delete IMG.ambiente; render(); };
   const eo = $("#escenasOk"); if (eo) eo.onclick = () => { guardaForm(); IMG.escenasOk = true; guardarIMG(); render(); };
   $("[name=escenas]").addEventListener("change", () => { guardaForm(); IMG.escenasOk = true; guardarIMG(); render(); });
+  $("#main").querySelectorAll("[data-usa-est]").forEach(b => b.onclick = () => { guardaForm(); IMG.estilo = b.dataset.usaEst; IMG.estRec = b.dataset.usaEst; render(); toast("Estilo elegido: " + IMG.estilo); });
+  const ce = $("#copEj"); if (ce) ce.onclick = () => { navigator.clipboard.writeText($("#estEj").textContent); toast("Ejemplo copiado: pégalo en ChatGPT para ver cómo queda"); };
+  const pe = $("#pedirEstilo"); if (pe) pe.onclick = () => { guardaForm(); const l = libroSel(IMG.libro);
+    navigator.clipboard.writeText(`${contextoLibro(l)}\n\nENCARGO: Recomiéndame el estilo de ilustración más adecuado para este libro, según su idea, sus destinatarios y su tono. Elige entre estos estilos de mi app (nombre: técnica):\n${Object.keys(ESTILOS_IMG).map(k => `- ${k}: ${ESTILOS_DESC[k] || ESTILOS_IMG[k].split(":")[0]}`).join("\n")}\n\nDame: 1) el estilo recomendado y por qué, en dos frases; 2) dos alternativas; 3) un prompt de ejemplo en inglés, listo para ChatGPT, con una escena concreta de este libro en el estilo recomendado (sin texto dentro de la imagen).`);
+    toast("Encargo copiado: pégalo en el hilo de este libro en Claude"); };
   const oi = $("#ordenImg"); if (oi) oi.onclick = () => ordenarImagenes(libroSel(IMG.libro));
   $("#imgSubir").onclick = () => $("#imgFile").click();
   $("#imgFile").onchange = e => subirImagenesLibro(libroSel(IMG.libro), e.target);
@@ -1533,7 +1586,7 @@ async function instalar() { if (!INSTALAR) return; INSTALAR.prompt(); await INST
 if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 
 // ---------- actualizaciones: nueva versión de la app y datos frescos de la Sheet ----------
-const APP_V = "37"; // súbelo junto con version.json en cada publicación
+const APP_V = "38"; // súbelo junto con version.json en cada publicación
 async function comprobarVersion() {
   try {
     const j = await (await fetch("version.json?t=" + Date.now(), { cache: "no-store" })).json();

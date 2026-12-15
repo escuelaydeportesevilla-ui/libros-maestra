@@ -513,3 +513,11 @@ textarea.guia-campo{min-height:110px}
 .lectura .dedicatoria .cuerpo p{text-indent:0}
 .lectura .dedicatoria .cuerpo>p:first-child::first-letter{float:none;font-family:inherit;font-size:inherit;line-height:inherit;padding:0;color:inherit}
 .est-col{display:flex;flex-direction:column;min-width:0}.est-desc{margin:4px 2px 0;font-size:12.5px;line-height:1.35;color:var(--suave)}.est-desc:empty{display:none}
+/* Estilo recomendado (Prompts de imágenes, paso 1) */
+.est-rec{background:#fbf6ea;border:1px solid var(--linea);border-radius:12px;padding:12px 14px;margin:10px 0 14px}
+.est-rec p{margin:0 0 6px}
+.est-rec-tit{font-size:15px}
+.est-rec-por{font-size:13.5px;color:var(--suave)}
+.est-rec-por .link{font-size:13.5px;padding:0}
+.est-rec-ej-tit{font-size:12.5px;font-weight:600;margin-top:8px!important}
+.est-rec-ej{white-space:pre-wrap;font-size:12px;line-height:1.45;background:#fff;border:1px solid var(--linea);border-radius:8px;padding:8px 10px;max-height:120px;overflow:auto;margin:0 0 8px}
