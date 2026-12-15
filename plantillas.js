@@ -124,7 +124,16 @@ window.piezasDeLibro = function (libro) {
   try { extra = (typeof libro.piezas_estado === "string" ? JSON.parse(libro.piezas_estado || "{}") : (libro.piezas_estado || {}))._extra || []; } catch {}
   let ocultas = [];
   try { ocultas = (typeof libro.piezas_estado === "string" ? JSON.parse(libro.piezas_estado || "{}") : (libro.piezas_estado || {}))._ocultas || []; } catch {}
-  const k = out.findIndex(x => /^Perfil profesional/.test(x));
-  out.splice(k < 0 ? out.length : k, 0, ...extra.filter(x => !out.includes(x)));
+  // Cada pieza añadida va a su sitio natural: dedicatoria tras el copyright; epílogo, anexos y glosario tras el último
+  // capítulo; el resto, antes del perfil del autor
+  const ultimoCap = () => { let i = -1; out.forEach((x, j) => { if (/^(Capítulo|Módulo|Unidad) \d+$/.test(x)) i = j; }); return i; };
+  const rango = x => [/^Epílogo|^Conclusi/i, /^Anexo/i, /^Glosario/i, /^Solucionario/i].findIndex(r => r.test(x)), puestos = [];
+  extra.filter(x => !out.includes(x)).forEach(x => {
+    let k;
+    if (/^(Dedicatoria|Agradecimientos|Cita)/i.test(x)) { k = out.indexOf("Página de copyright") + 1 || out.findIndex(y => /^Prólogo|^Índice/.test(y)); if (k < 0) k = 0; }
+    else if (/^(Epílogo|Conclusi|Anexo|Glosario|Solucionario)/i.test(x) && ultimoCap() >= 0) { k = ultimoCap() + 1 + puestos.filter(r => r <= rango(x)).length; puestos.push(rango(x)); }
+    else { k = out.findIndex(y => /^Perfil profesional/.test(y)); if (k < 0) k = out.length; }
+    out.splice(k, 0, x);
+  });
   return out.filter(x => !ocultas.includes(x));
 };

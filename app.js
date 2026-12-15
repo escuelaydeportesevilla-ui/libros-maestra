@@ -1511,7 +1511,7 @@ async function instalar() { if (!INSTALAR) return; INSTALAR.prompt(); await INST
 if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 
 // ---------- actualizaciones: nueva versión de la app y datos frescos de la Sheet ----------
-const APP_V = "33"; // súbelo junto con version.json en cada publicación
+const APP_V = "34"; // súbelo junto con version.json en cada publicación
 async function comprobarVersion() {
   try {
     const j = await (await fetch("version.json?t=" + Date.now(), { cache: "no-store" })).json();
@@ -1626,8 +1626,9 @@ function parrafos(texto) {
     const neg = tr.match(/^\*\*([^*]+?)\*\*:?$/);
     if (neg && neg[1].length < 90 && !/[.;]$/.test(neg[1].trim())) {
       const t = neg[1].trim(); i++;
-      if (/^💡/u.test(t)) { const sub = []; while (i < lineas.length && !esCabeceraLec(lineas[i])) sub.push(lineas[i++]);
-        out.push(`<aside class="reflexion"><p class="reflexion-tit">${enLinea(t)}</p>${parrafos(sub.join("\n"))}</aside>`); continue; }
+      // «💡 Reflexión», «📌 Para llevar» y «🛠️ En la práctica» abren un recuadro hasta el siguiente subtítulo
+      if (/^(💡|📌|🛠)/u.test(t)) { const sub = []; while (i < lineas.length && !esCabeceraLec(lineas[i])) sub.push(lineas[i++]);
+        out.push(`<aside class="reflexion${/^📌/u.test(t) ? " r-llevar" : /^🛠/u.test(t) ? " r-practica" : ""}"><p class="reflexion-tit">${enLinea(t)}</p>${parrafos(sub.join("\n"))}</aside>`); continue; }
       out.push(`<h4${/^🔑/u.test(t) ? ' class="h-clave"' : ""}>${enLinea(t)}</h4>`); continue;
     }
     const cur = tr.match(/^\*([^*]+)\*$/);
@@ -1650,14 +1651,14 @@ function abrirLectura(l) {
     if (txt.length > 2) txt = txt.filter(x => x.tipo !== "Índice"); // la app monta el índice clicable
     // Apertura de cada pieza: su primer «## Título» pasa a ser el título grande y una línea «*PARTE …*» al principio, la portadilla de la parte.
     txt.forEach(t => { let c = t.tx ? t.tx.contenido : "";
-      const m1 = c.match(/^\s*#{1,3}\s+(.+)\n/); if (m1) { t.titulo = m1[1].replace(/\*\*/g, "").trim(); c = c.slice(m1[0].length); }
+      const m1 = c.match(/^\s*#{1,3}\s+(.+)\n/); if (m1) { t.titulo = m1[1].replace(/\*\*/g, "").trim().replace(/^(Capítulo|Módulo|Unidad)\s+\d+\s*[.:·–-]\s*/i, ""); c = c.slice(m1[0].length); }
       const m2 = c.match(/^\s*\*\s*(PARTE\b[^*]+)\*\s*\n/i); if (m2) { t.parte = m2[1].trim(); c = c.slice(m2[0].length); }
       t.cuerpo = c; });
     const NUM_TXT = ["", "uno", "dos", "tres", "cuatro", "cinco", "seis", "siete", "ocho", "nueve", "diez", "once", "doce", "trece", "catorce", "quince", "dieciséis", "diecisiete", "dieciocho", "diecinueve", "veinte", "veintiuno", "veintidós", "veintitrés", "veinticuatro", "veinticinco"];
     const etiqueta = t => { const m = t.tipo.match(/^(Capítulo|Módulo|Unidad) (\d+)$/); return m && NUM_TXT[+m[2]] ? `${m[1]} ${NUM_TXT[+m[2]]}` : t.tipo; };
     cuerpo = txt.length ? `<article class="lectura" id="top-lectura">${portadaImg(l) ? `<img class="lectura-portada" src="${esc(portadaImg(l))}" alt="">` : ""}<h1>${esc(l.titulo)}</h1>${l.lema ? `<p class="lema">${esc(l.lema)}</p>` : ""}
       ${txt.length > 2 ? `<nav class="lectura-indice"><p class="eyebrow">Índice</p><ul>${txt.map((t, i) => `${t.parte ? `<li class="idx-parte">${esc(t.parte)}</li>` : ""}<li><a href="#sec-${i}"><span>${esc(t.tipo)}</span>${t.titulo ? ` ${esc(t.titulo)}` : ""}</a></li>`).join("")}</ul></nav>` : ""}
-      ${txt.map((t, i) => `${t.parte ? `<div class="parte-portadilla"><span>${esc(t.parte.split(/\s*[·:–-]\s*/)[0])}</span><b>${esc(t.parte.split(/\s*[·:–-]\s*/).slice(1).join(" · "))}</b></div>` : ""}<section id="sec-${i}" class="${t.titulo ? "con-apertura" : ""}"><div class="apertura"><p class="eyebrow">${esc(etiqueta(t))}${txt.length > 2 ? ` <a class="al-indice" href="#top-lectura">↑ Índice</a>` : ""}</p>${t.titulo ? `<h2>${enLinea(t.titulo)}</h2><span class="orla"></span>` : ""}</div>${t.img ? `<img class="lectura-img" src="${esc(t.img)}" alt="">` : ""}<div class="cuerpo">${t.cuerpo ? parrafos(t.cuerpo) : ""}</div></section>`).join("")}</article>`
+      ${txt.map((t, i) => `${t.parte ? `<div class="parte-portadilla"><span>${esc(t.parte.split(/\s*[·:–-]\s*/)[0])}</span><b>${esc(t.parte.split(/\s*[·:–-]\s*/).slice(1).join(" · "))}</b></div>` : ""}<section id="sec-${i}" class="${t.titulo ? "con-apertura" : ""}${/^Dedicatoria/.test(t.tipo) ? " dedicatoria" : ""}"><div class="apertura"><p class="eyebrow">${esc(etiqueta(t))}${txt.length > 2 ? ` <a class="al-indice" href="#top-lectura">↑ Índice</a>` : ""}</p>${t.titulo ? `<h2>${enLinea(t.titulo)}</h2><span class="orla"></span>` : ""}</div>${t.img ? `<img class="lectura-img" src="${esc(t.img)}" alt="">` : ""}<div class="cuerpo">${t.cuerpo ? parrafos(t.cuerpo) : ""}</div></section>`).join("")}</article>`
       : `<div class="lectura vacia">${ico("catalogo")}<h2>Aún no hay nada que leer</h2><p>Este libro todavía no tiene PDF ni textos guardados. Usa «Escribir con Claude» en sus piezas y guarda los resultados: aparecerán aquí en orden. Cuando tengas el PDF final, pega su enlace de Drive en «Editar datos».</p></div>`;
   }
   m.innerHTML = `<header><button class="link" id="cerrarLector">${ico("volver")}Volver</button><b>${esc(l.titulo)}</b>${l.edicion ? `<span class="tag">${esc(l.edicion)}</span>` : ""}${id ? `<a class="link" href="https://drive.google.com/file/d/${id}/view" target="_blank" rel="noopener">Abrir en Drive</a>` : "<span></span>"}</header><div class="lector-cuerpo">${cuerpo}</div>`;
