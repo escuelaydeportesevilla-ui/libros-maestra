@@ -1089,6 +1089,10 @@ function vistaLibro(l) {
   </section>`; })()}
   <section class="panel"><div class="sec-tit"><h3>Avance · ${p.pct}%</h3><span class="muted">${p.hechas} de ${p.total} piezas</span></div>${barra(p.pct)}
     ${guiada ? "" : siguientes.length ? `<div class="siguientes"><p class="paso">Siguiente por hacer</p>${siguientes.map(x => `<div class="sig"><span>${esc(x)}</span><button class="b peq" data-pz="${esc(x)}">${ico("texto")}Abrir</button></div>`).join("")}</div>` : `<p class="nota">¡Todas las piezas terminadas! 🎉</p>`}
+    ${(() => { const ic = incompletasDe(l); return ic.length ? `<div class="completar">✍️ <b>${ic.length === 1 ? "1 pieza por completar" : ic.length + " piezas por completar"}</b>
+      <ul>${ic.slice(0, 12).map(r => `<li><button class="link" data-pz="${esc(r.x)}">${esc(r.x)}</button>: ${esc(r.por)}</li>`).join("")}${ic.length > 12 ? `<li>y ${ic.length - 12} más</li>` : ""}</ul>
+      <p class="pe-ayuda">${donde("app")} copia el encargo → ${donde("claude")} pégalo en el hilo del libro (te las da de 2 en 2; escribe «sigue») → ${donde("app")} pega aquí la respuesta y cada texto va solo a su pieza.</p>
+      <p><button class="b peq" id="copiarCompletar">${ico("copiar")}Copiar encargo para completarlas</button> <button class="b b2 peq" id="pegarCompletadas">Pegar lo que te dé Claude</button></p></div>` : ""; })()}
     ${(() => { const rv = p.piezas.map(x => ({ x, av: revisarPieza(l, x, (textoPieza(l, x) || {}).contenido) })).filter(r => r.av.length);
       return rv.length ? `<div class="pe-avisos ficha-avisos">⚠️ <b>Revisa antes de maquetar</b><ul>${rv.map(r => `<li><button class="link" data-pz="${esc(r.x)}">${esc(r.x)}</button>: ${esc(r.av.join(" · "))}</li>`).join("")}</ul></div>` : ""; })()}
     <p class="paso">Todas las piezas <span class="muted">· pulsa una para abrirla</span></p>
@@ -1121,6 +1125,8 @@ function libroEventos() {
   $("#fileImgs").onchange = e => subirImagenesLibro(l, e.target);
   const oim = $("#ordenImgs"); if (oim) oim.onclick = () => ordenarImagenes(l);
   $("#main").querySelectorAll("[data-reeditar]").forEach(b => b.onclick = () => reeditarLibro(l));
+  const cc = $("#copiarCompletar"); if (cc) cc.onclick = () => { navigator.clipboard.writeText(encargoCompletar(l, incompletasDe(l))); toast("Encargo copiado: pégalo en el hilo de este libro en Claude"); };
+  const pc = $("#pegarCompletadas"); if (pc) pc.onclick = () => pegarCompletadas(l);
   $("#editar").onclick = () => { editando.libros = l; LIBRO = null; render(); scrollTo(0, 0); };
   $("#borrarL").onclick = async () => { if (!confirm("¿Borrar este libro?")) return; DB.libros = DB.libros.filter(x => x.id !== l.id); guardarLocal(); LIBRO = null; render(); if (API) try { await api({ action: "delete", tabla: "libros", id: l.id }); } catch (e) { estado("Error al borrar", "err"); } };
   $("#main").querySelectorAll("[data-estado]").forEach(b => b.onclick = async () => { const n = { ...l, estado: b.dataset.estado }; if (!n.estado) n.estado = situacion({ ...l, estado: "" }).estado; await guardar("libros", n); render(); });
@@ -1200,6 +1206,7 @@ function revisarPieza(l, pieza, texto) {
     if (prac >= 0 && llevar >= 0 && llevar < prac) av.push("«📌 Para llevar» va antes de «🛠️ En la práctica»: tiene que ir al final");
     else if (llevar >= 0 && /\n\s*(\*\*[^*\n]+\*\*|#{1,4}\s.+)\s*\n/.test(t.slice(llevar + 5))) av.push("Hay contenido después de «📌 Para llevar», que debe ser lo último");
   }
+  const inc = incompleta(l, pieza, t); if (inc && inc !== "sin escribir") av.push("Parece incompleta: " + inc);
   if (/^Dedicatoria/.test(pieza) && opcionesDe(t).length > 1) av.push(`Hay ${opcionesDe(t).length} opciones guardadas: elige una`);
   if (/^Página de copyright/.test(pieza) && /\[[^\]]{2,40}\]/.test(t)) av.push("Quedan huecos entre corchetes (" + [...new Set(t.match(/\[[^\]]{2,40}\]/g))].slice(0, 3).join(", ") + "): se imprimirían tal cual");
   if (/^Prólogo/.test(pieza)) {
@@ -1208,6 +1215,74 @@ function revisarPieza(l, pieza, texto) {
     if ((t.match(/c[oó]mo est[aá] organizado/gi) || []).length > 1) av.push("«Cómo está organizado» aparece repetido");
   }
   return av;
+}
+// ---------- Piezas incompletas ----------
+// Un capítulo está incompleto si no tiene texto, si es mucho más corto que los demás, si deja huecos «por escribir» o si se corta a media frase.
+const esCap = x => /^(Capítulo|Módulo|Unidad) \d+$/.test(x);
+const HUECO = /\[(?:[^\]]{0,30})?(por escribir|pendiente|por completar|completar|desarrollar|por desarrollar|aqu[ií] va|añadir|a[ñn]adir)[^\]]{0,60}\]|\b(por escribir|por desarrollar|continuar[aá])\b|\(\s*(por escribir|pendiente)\s*\)/i;
+function incompleta(l, pieza, texto) {
+  if (!esCap(pieza) && !/^(Introducci[oó]n|Ep[ií]logo|Pr[oó]logo|Anexo)/i.test(pieza)) return "";
+  const t = String(texto || "").trim();
+  if (!t) return esCap(pieza) ? "sin escribir" : "";
+  const n = palabras(t), caps = piezasDeLibro(l).filter(esCap).map(x => palabras((textoPieza(l, x) || {}).contenido)).filter(x => x > 0).sort((a, b) => a - b);
+  const med = caps.length >= 3 ? caps[Math.floor(caps.length / 2)] : 0;
+  const m = t.match(HUECO); if (m) return `deja partes por escribir («${m[0].slice(0, 40)}»)`;
+  if (esCap(pieza) && (n < 250 || (med && n < med * .45))) return `muy corto: ${n} palabras${med ? ` (los demás rondan ${med})` : ""}`;
+  const fin = t.replace(/\s+$/, "").slice(-1);
+  const ult = t.split("\n").filter(x => x.trim()).pop().trim();
+  if (!/[.!?…»”")\]*_:|]/.test(fin) && !/^([-•*#|>]|\d+[.)])/.test(ult) && !/\p{Extended_Pictographic}/u.test(fin) && ult.length > 25) return "se corta a media frase";
+  return "";
+}
+const incompletasDe = l => piezasDeLibro(l).map(x => ({ x, por: incompleta(l, x, (textoPieza(l, x) || {}).contenido) })).filter(r => r.por);
+function encargoCompletar(l, lista) {
+  return `${contextoLibro(l)}
+
+ENCARGO: COMPLETAR LAS PIEZAS QUE ESTÁN A MEDIAS
+Estas piezas del libro están sin escribir o incompletas:
+${lista.map(r => `- ${r.x}: ${r.por}`).join("\n")}
+
+Cómo hacerlo:
+- Complétalas con la misma voz, estructura y extensión que las piezas ya terminadas del libro (mira el criterio propio y la forma de escribir).
+- Conserva lo que ya está escrito; completa lo que falta, sustituye los huecos «por escribir» y termina lo que se corta.
+- Lo que no sepas de la experiencia del autor, invéntalo verosímil y márcalo entre [corchetes] para que lo revise.
+- Ve de 2 en 2 para que no se corte la respuesta: escribe las dos primeras y, cuando yo diga «sigue», las dos siguientes.
+- MUY IMPORTANTE: empieza cada pieza con una línea exacta así, para que la app la coloque sola:
+=== PIEZA: Capítulo 10 ===
+y debajo la pieza COMPLETA (no solo lo añadido), lista para pegar.
+
+TEXTO ACTUAL DE CADA PIEZA
+${lista.map(r => { const tx = textoPieza(l, r.x); return `=== ${r.x} (actual) ===\n${tx ? tx.contenido.slice(0, 6000) + (tx.contenido.length > 6000 ? "\n…(sigue en la Sheet)" : "") : "(sin texto todavía)"}`; }).join("\n\n")}`;
+}
+// Pegar la respuesta de Claude: se trocea por «=== PIEZA: X ===» y cada trozo va a su pieza
+function pegarCompletadas(l) {
+  const m = $("#modal"), piezas = piezasDeLibro(l);
+  m.innerHTML = `<div class="modal-caja pegar-piezas"><button class="cerrar" aria-label="Cerrar">×</button>
+    <p class="eyebrow">${esc(l.titulo)}</p><h2>Pegar lo que te ha dado Claude</h2>
+    <p class="muted">Pega aquí la respuesta entera (o varias seguidas). La app busca las líneas «=== PIEZA: Capítulo 10 ===» y guarda cada texto en su pieza. Puedes pegar en varias veces, según te las vaya dando.</p>
+    <textarea id="pcTexto" class="pe-texto" placeholder="=== PIEZA: Capítulo 10 ===&#10;## Capítulo 10. …"></textarea>
+    <div id="pcVista"></div>
+    <p class="reparto-pie"><button class="b grande" id="pcOk" disabled>Guardar en sus piezas</button></p></div>`;
+  m.classList.add("abierto");
+  const cerrar = () => { m.classList.remove("abierto"); m.onclick = null; render(); };
+  m.querySelector(".cerrar").onclick = cerrar; m.onclick = e => { if (e.target === m) cerrar(); };
+  let trozos = [];
+  const leerTrozos = v => { const cab = [...v.matchAll(/^\s*={2,}\s*PIEZA\s*:\s*(.+?)\s*={2,}\s*$/gim)];
+    return cab.map((c, k) => { const nom = c[1].replace(/\(.*?\)/g, "").trim(), pz = piezas.find(p => norm(p) === norm(nom)) || piezas.find(p => norm(nom).startsWith(norm(p)) || norm(p).startsWith(norm(nom))) || "";
+      return { nom, pz, texto: v.slice(c.index + c[0].length, k + 1 < cab.length ? cab[k + 1].index : v.length).trim() }; }).filter(x => x.texto); };
+  $("#pcTexto").oninput = () => { trozos = leerTrozos($("#pcTexto").value);
+    $("#pcVista").innerHTML = trozos.length ? `<ul class="pc-lista">${trozos.map((x, i) => `<li><select data-i="${i}"><option value="">— No guardar —</option>${piezas.map(p => `<option${p === x.pz ? " selected" : ""}>${esc(p)}</option>`).join("")}</select> <span>${palabras(x.texto)} palabras${x.pz && textoPieza(l, x.pz) ? ` · sustituye el texto actual (${palabras(textoPieza(l, x.pz).contenido)})` : ""}</span></li>`).join("")}</ul>`
+      : ($("#pcTexto").value.trim() ? `<p class="pe-avisos">No encuentro líneas «=== PIEZA: … ===». Si es una sola pieza, ábrela y pégala en su texto.</p>` : "");
+    $("#pcOk").disabled = !trozos.length;
+    $("#pcVista").querySelectorAll("select").forEach(sel => sel.onchange = () => trozos[sel.dataset.i].pz = sel.value); };
+  $("#pcOk").onclick = async () => {
+    const ok = trozos.filter(x => x.pz); if (!ok.length) return toast("Elige la pieza de cada texto");
+    const b = $("#pcOk"); b.disabled = true; let n = 0;
+    for (const x of ok) { b.textContent = `Guardando ${++n} de ${ok.length}…`;
+      const la = DB.libros.find(y => y.id === l.id) || l, tx = textoPieza(la, x.pz);
+      await guardar("textos", { ...(tx || { id: uid("t"), libro: la.id, saga: la.saga || "", nino: "", tipo: x.pz, clase: "texto", titulo: `${x.pz} · ${la.titulo}` }), contenido: x.texto.slice(0, 45000), fecha: new Date().toISOString() }, true);
+      const st = leerPiezas(la); if ((st[x.pz] || "pendiente") === "pendiente") await guardar("libros", { ...la, piezas_estado: JSON.stringify({ ...st, [x.pz]: "en curso" }) }, true); }
+    toast(`${ok.length} piezas guardadas. Revísalas y márcalas como hechas`); cerrar();
+  };
 }
 // Opciones numeradas de una dedicatoria («Opción 1…», «**Opción 2 (comercial)**», «### Opción 3»)
 function opcionesDe(texto) {
@@ -1849,7 +1924,7 @@ async function instalar() { if (!INSTALAR) return; INSTALAR.prompt(); await INST
 if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 
 // ---------- actualizaciones: nueva versión de la app y datos frescos de la Sheet ----------
-const APP_V = "52"; // súbelo junto con version.json en cada publicación
+const APP_V = "53"; // súbelo junto con version.json en cada publicación
 async function comprobarVersion() {
   try {
     const j = await (await fetch("version.json?t=" + Date.now(), { cache: "no-store" })).json();

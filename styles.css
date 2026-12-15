@@ -568,3 +568,10 @@ textarea.guia-campo{min-height:110px}
 .pe-op { background: #fff; border-radius: 10px; padding: 10px; border: 1px solid #eadcb8; display: flex; flex-direction: column; gap: 6px; }
 .pe-op p { margin: 0; font-size: .88rem; white-space: pre-line; flex: 1; }
 .pieza.con-aviso { box-shadow: inset 0 0 0 2px #f0c56a; }
+
+/* Piezas por completar */
+.completar { background: #eef6ff; border: 1px solid #b9d4f3; border-left: 5px solid #4a8bd6; border-radius: 12px; padding: 10px 14px; margin: 10px 0; font-size: .92rem; }
+.completar ul { margin: 6px 0; padding-left: 18px; }
+.pegar-piezas textarea { min-height: 220px; width: 100%; }
+.pc-lista { list-style: none; padding: 0; margin: 10px 0; }
+.pc-lista li { display: flex; gap: 10px; align-items: center; margin: 6px 0; font-size: .9rem; }
