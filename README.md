@@ -19,3 +19,7 @@ La URL es la llave de tus datos: no la compartas. El código del repositorio no 
 - En el DNS de escuelaydeporte.com: registro CNAME `libros` → `<usuario>.github.io`.
 - El archivo `CNAME` del repositorio ya contiene `libros.escuelaydeporte.com`.
 - En GitHub → Settings → Pages: rama `main`, carpeta raíz, y «Enforce HTTPS» cuando aparezca.
+
+## Forma de escribir
+
+Las premisas comunes de escritura (gancho, ritmo, conexión, claridad, diseño y el método de trabajo con borradores) están en `PREMISAS` de `plantillas.js`. Entran en todos los encargos para Claude y se ven en «Cómo se trabaja».
