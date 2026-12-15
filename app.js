@@ -1316,7 +1316,9 @@ const ESTILOS_IMG = {
   "épica realista": "semi-realistic painted fantasy-adventure cover art: detailed characters in leather armour and cloaks, carefully rendered fabric, buckles and weapons, bright blue sky with soft clouds, castle towers and stone walls in the background, polished digital painting with crisp details and natural light, heroic young-adult mood, no text or lettering",
   "lápiz de biblioteca": "soft graphite pencil illustration for a children's novel: monochrome grey tones, smooth blended shading, expressive children with large heads and big eyes, cosy detailed interiors with warm pools of light, gentle mystery and curiosity, classic middle-grade book interior style, no colour, no text or lettering",
   "tinta rayada": "black-and-white ink illustration with pen hatching and cross-hatching: bold high-contrast blacks, dense textured line work, expressive loose figures, detailed everyday objects, graphic-novel look for young readers, white paper, no grey wash, no text or lettering",
-  "collage amarillo": "contemporary picture-book illustration: flat bold colours on a bright sunny yellow background, paper collage pieces with visible texture, coloured-pencil and crayon marks, simple charming characters with dot eyes and round glasses, origami-like paper birds, playful poetic mood, lots of open space, no text or lettering"
+  "collage amarillo": "contemporary picture-book illustration: flat bold colours on a bright sunny yellow background, paper collage pieces with visible texture, coloured-pencil and crayon marks, simple charming characters with dot eyes and round glasses, origami-like paper birds, playful poetic mood, lots of open space, no text or lettering",
+  "animal con lápices": "whimsical coloured-pencil character illustration: anthropomorphic animal standing upright, scruffy fluffy fur drawn with fine sketchy pencil strokes, big friendly nose and tiny dot eyes, colourful mismatched clothes (jacket, patterned tie, jeans, sneakers), warm saturated colours with visible pencil texture, light shading, plain white background, charming and funny children's-book character design, no text or lettering",
+  "diario garabato": "hand-drawn doodle style like a kid's school diary: simple black ink cartoon line drawings, very thin uniform lines, big round heads, dot or circle eyes, exaggerated noses and messy hair, minimal shading with a few solid black areas, characters on lined notebook paper with faint blue ruled lines, no colour, funny and expressive, no text or lettering"
 };
 // Qué es cada estilo, en una línea, para elegir sin leer el prompt en inglés
 const ESTILOS_DESC = {
@@ -1325,7 +1327,9 @@ const ESTILOS_DESC = {
   "épica realista": "Aventura juvenil semirrealista: armaduras de cuero, cielo azul, castillos. Muy detallado.",
   "lápiz de biblioteca": "Lápiz gris suave de novela infantil: niños expresivos, interiores acogedores, luz cálida.",
   "tinta rayada": "Tinta en blanco y negro con rayado: alto contraste, aire de novela gráfica juvenil.",
-  "collage amarillo": "Álbum ilustrado: fondo amarillo, collage de papel, lápices de colores, personajes sencillos."
+  "collage amarillo": "Álbum ilustrado: fondo amarillo, collage de papel, lápices de colores, personajes sencillos.",
+  "animal con lápices": "Personaje animal humanizado a lápices de colores: pelo despeinado, ropa colorida, fondo blanco.",
+  "diario garabato": "Garabatos a tinta negra sobre papel de libreta pautado, como un diario dibujado por un chaval."
 };
 const estiloPorDefecto = l => (l.estilo_img && ESTILOS_IMG[l.estilo_img]) ? l.estilo_img : l.tipo === "profesional" ? "viñeta de humor" : l.estilo === "infantil" ? "acuarela suave" : "ilustración editorial";
 const AMBIENTES = {
@@ -1528,7 +1532,7 @@ async function instalar() { if (!INSTALAR) return; INSTALAR.prompt(); await INST
 if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 
 // ---------- actualizaciones: nueva versión de la app y datos frescos de la Sheet ----------
-const APP_V = "35"; // súbelo junto con version.json en cada publicación
+const APP_V = "36"; // súbelo junto con version.json en cada publicación
 async function comprobarVersion() {
   try {
     const j = await (await fetch("version.json?t=" + Date.now(), { cache: "no-store" })).json();
