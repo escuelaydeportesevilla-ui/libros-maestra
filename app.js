@@ -229,6 +229,7 @@ const imagenPieza = (l, pieza) => pieza === "Portada" ? portadaImg(l) : imgDe(DB
 async function subirImagenPieza(l, pieza, file) {
   const img = await reducirImagen(file, pieza === "Portada" ? 300 : 900, pieza === "Portada" ? 45000 : 90000);
   const previo = DB.textos.find(t => t.id === idImagen(l, pieza)) || {};
+  const sub = pieza.match(RE_SUB); if (sub) await activarHistorias(l, sub[1]);
   const hd = await subirHD(l, pieza, file);
   await guardar("textos", { ...previo, id: previo.id || idImagen(l, pieza), libro: l.id, saga: l.saga || "", nino: "", tipo: pieza, clase: pieza === "Portada" ? "portada" : "imagen", titulo: `Imagen · ${pieza}`, ...partirImg(img), hd: hd || "", fecha: new Date().toISOString() });
 }
@@ -251,24 +252,48 @@ async function subirHD(l, pieza, file) {
 }
 // Subida en bloque: la app reparte las imágenes por su nombre (portada, contraportada, modulo_3, cap-02, 05…) y el resto en orden
 const norm = x => String(x).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+// ---------- Una imagen por historia ----------
+// Una pieza con varias historias o secciones «### Título» (p. ej. «Historias breves») puede llevar una imagen por historia.
+// La historia 1 usa la imagen de la pieza; las demás son «subpiezas» de imagen: «Capítulo 15 · Historia 2» (archivo capitulo_15_historia_02.png).
+// Las piezas con esta opción se guardan en piezas_estado._historias.
+const historiasDe = (l, pieza) => { const tx = textoPieza(l, pieza); if (!tx) return [];
+  const lin = tx.contenido.split("\n"), out = []; lin.forEach((x, i) => { if (/^###\s+\S/.test(x)) out.push({ titulo: x.replace(/^###\s+/, "").replace(/\*/g, "").trim(), i }); });
+  return out.map((h, k) => ({ ...h, n: k + 1, texto: lin.slice(h.i + 1, k + 1 < out.length ? out[k + 1].i : lin.length).join("\n") })); };
+const conHistorias = l => leerPiezas(l)._historias || [];
+const RE_SUB = /^(.+) · Historia (\d+)$/;
+const subPiezas = (l, pieza) => historiasDe(l, pieza).slice(1).map(h => `${pieza} · Historia ${h.n}`);
+// Piezas que pueden llevar imagen: las del libro, con las subpiezas detrás de su pieza (si la opción está activa o ya tienen imagen)
+function piezasImg(l) {
+  const op = conHistorias(l);
+  return piezasDeLibro(l).flatMap(p => { const subs = subPiezas(l, p); return [p, ...subs.filter(x => op.includes(p) || imagenPieza(l, x))]; });
+}
+async function activarHistorias(l, pieza, si = true) {
+  const la = DB.libros.find(x => x.id === l.id) || l, st = leerPiezas(la), h = st._historias || [];
+  if (si === h.includes(pieza)) return;
+  await guardar("libros", { ...la, piezas_estado: JSON.stringify({ ...st, _historias: si ? [...h, pieza] : h.filter(x => x !== pieza) }) }, true);
+}
 // Orden en que se generaron las imágenes: el de la lista que se mandó a ChatGPT (si existe) o el de las escenas por defecto
 function ordenLote(l) {
   const g = IMG.libro === l.id && IMG.salida ? IMG.salida : estadoDe("ig_" + l.id).salida;
   const lista = g ? g.map(x => x.titulo) : escenasDeLibro(l).split("\n").map(x => x.split(":")[0].trim());
-  const piezas = piezasDeLibro(l);
+  const piezas = piezasImg(l);
   return lista.filter(p => piezas.includes(p));
 }
 // Nombres que pone ChatGPT o el móvil al descargar («ChatGPT Image 15 dic 2026, 09_10_11.png», «IMG_2034.jpg»…): no dicen
 // a qué pieza van y sus cifras (hora, contador) no son números de capítulo
 const nombreGenerico = n => /chatgpt|dall|image|imagen|img|foto|photo|captura|screenshot|whatsapp|descarga|download|\d{4}[-_ ]\d{1,2}[-_ ]\d{1,2}|\d{1,2}[_.:]\d{2}[_.:]\d{2}/.test(n);
 function asignarImagenes(l, files) {
-  const piezas = piezasDeLibro(l), caps = piezas.filter(p => /^(Capítulo|Módulo|Unidad) \d+$/.test(p));
+  const piezas = piezasImg(l), caps = piezasDeLibro(l).filter(p => /^(Capítulo|Módulo|Unidad) \d+$/.test(p));
   const usadas = new Set(), out = [];
   for (const f of files) {
     const n = norm(f.name.replace(/\.[^.]+$/, ""));
     let pz = "";
     if (/contra|trasera|back/.test(n)) pz = "Contraportada";
     else if (/portada|cubierta|cover|front/.test(n)) pz = "Portada";
+    else if (n.match(/(?:cap(?:itulo)?|mod(?:ulo)?|unidad|tema|ud)[\s_.-]*0*(\d{1,2})[\s_.-]*(?:historia|hist|seccion|h)[\s_.-]*0*(\d{1,2})\b/)) {
+      const mh = n.match(/(?:cap(?:itulo)?|mod(?:ulo)?|unidad|tema|ud)[\s_.-]*0*(\d{1,2})[\s_.-]*(?:historia|hist|seccion|h)[\s_.-]*0*(\d{1,2})\b/), cp = caps[Number(mh[1]) - 1];
+      if (cp) pz = Number(mh[2]) === 1 ? cp : `${cp} · Historia ${Number(mh[2])}`;
+    }
     else {
       const m = n.match(/(?:cap(?:itulo)?|mod(?:ulo)?|unidad|tema|ud)[\s_.-]*0*(\d{1,2})\b/) || (!nombreGenerico(n) && (n.match(/^0*(\d{1,2})(?:\D|$)/) || n.match(/[\s_.-]0*(\d{1,2})$/)));
       if (m && caps[Number(m[1]) - 1]) pz = caps[Number(m[1]) - 1];
@@ -288,7 +313,7 @@ function asignarImagenes(l, files) {
 }
 // Revisar y cambiar qué imagen va en cada pieza, con la escena que se pidió al lado para comparar
 function ordenarImagenes(l) {
-  const m = $("#modal"), piezas = piezasDeLibro(l), con = piezas.filter(p => imagenPieza(l, p));
+  const m = $("#modal"), piezas = piezasImg(l), con = piezas.filter(p => imagenPieza(l, p));
   const g = estadoDe("ig_" + l.id), escenas = {};
   (g.salida || []).forEach(x => escenas[x.titulo] = x.escena);
   String(g.escenas || escenasDeLibro(l)).split("\n").forEach(x => { const [t, ...r] = x.split(":"); if (t && r.length && !escenas[t.trim()]) escenas[t.trim()] = r.join(":").trim(); });
@@ -322,7 +347,7 @@ function ordenarImagenes(l) {
   };
 }
 function repartirImagenes(l, files) {
-  const m = $("#modal"), lista = asignarImagenes(l, files), piezas = piezasDeLibro(l);
+  const m = $("#modal"), lista = asignarImagenes(l, files), piezas = [...new Set([...piezasImg(l), ...lista.map(x => x.pz).filter(Boolean)])].sort((a, b) => piezasImg(l).concat(lista.map(x => x.pz)).indexOf(a) - piezasImg(l).concat(lista.map(x => x.pz)).indexOf(b));
   const urls = lista.map(x => URL.createObjectURL(x.f));
   m.innerHTML = `<div class="modal-caja reparto"><button class="cerrar" aria-label="Cerrar">×</button>
     <p class="eyebrow">${esc(l.titulo)}</p><h2>Colocar ${lista.length} imágenes</h2>
@@ -636,7 +661,7 @@ Propón, en este orden:
 No escribas aún las piezas: espera mi visto bueno.`;
 }
 function encargoMaquetacion(l) {
-  const piezas = piezasDeLibro(l), con = piezas.filter(p => imagenPieza(l, p)), conHD = con.filter(p => hdDe(l, p)), sinHD = con.filter(p => !hdDe(l, p));
+  const piezas = piezasDeLibro(l), con = piezasImg(l).filter(p => imagenPieza(l, p)), conHD = con.filter(p => hdDe(l, p)), sinHD = con.filter(p => !hdDe(l, p));
   const g = estadoDe("ig_" + l.id), esc0 = {}; (g.salida || []).forEach(x => esc0[x.titulo] = x.escena);
   return `MAQUETAR EL LIBRO «${l.titulo}»${l.lema ? ` — ${l.lema}` : ""}
 
@@ -649,7 +674,7 @@ Diseño editorial y descanso visual:
 ${PREMISAS.diseno.map(p => "- " + p).join("\n")}
 Orden de las piezas: ${piezas.join(" · ")}.${piezas.some(p => /^Introducci[oó]n.*parte/i.test(p)) ? "\nCada «Introducción · Parte N» va justo tras la portadilla de su parte, antes de su primer capítulo." : ""}
 Antes de maquetar, revisa: la Dedicatoria debe tener una sola opción; la página de copyright no puede llevar huecos entre [corchetes]; en cada capítulo, «🛠️ En la práctica» y «📌 Para llevar» al final y en ese orden. Si algo falla, dímelo antes de seguir.
-Piezas con imagen en la app: ${con.length ? con.join(", ") : "ninguna"}.
+Piezas con imagen en la app: ${con.length ? con.join(", ") : "ninguna"}.${con.some(p => RE_SUB.test(p)) ? "\n«Capítulo N · Historia M»: esa imagen va justo antes del título «### » número M de la pieza (la historia 1 usa la imagen de la pieza)." : ""}
 
 PDF NAVEGABLE (autoguiado), en los dos PDF:
 - Índice con enlaces: al pulsar cada capítulo, módulo o apartado, salta a su página.
@@ -1766,14 +1791,15 @@ const escenasDeLibro = l => piezasDeLibro(l).filter(p => /^(Portada|Contraportad
   const tx = textoPieza(l, p), lin = tx ? tx.contenido.split("\n").filter(x => x.trim()) : [];
   const tit = (lin[0] || "").replace(/^#+\s*/, "").replace(/\*/g, "").slice(0, 90), mom = tx ? momentoDe(tx.contenido) : "";
   return `${p}: ${p === "Portada" ? `imagen principal del libro «${l.titulo}»${l.lema ? " (" + l.lema + ")" : ""}, que transmita su idea: ${String(l.sinopsis || "").slice(0, 140)}` : p === "Contraportada" ? "escena tranquila y cercana, mismo estilo que la portada" : mom ? `${tit ? "«" + tit + "». " : ""}Ilustra este momento concreto del texto: «${mom}»` : tit ? "escena clave de «" + tit + "»" : ""}`;
-}).join("\n");
+}).flatMap(x => { const p = x.split(":")[0]; if (!conHistorias(l).includes(p)) return [x];
+  return [x, ...historiasDe(l, p).slice(1).map(h => { const mom = momentoDe(h.texto); return `${p} · Historia ${h.n}: «${h.titulo}». ${mom ? `Ilustra este momento concreto de la historia: «${mom}»` : "escena clave de esta historia"}`; })]; }).join("\n");
 VISTAS.imagenes = () => {
   const l = libroSel(IMG.libro);
   if (l && IMG._de !== l.id) { const g = estadoDe("ig_" + l.id); IMG = { ...IMG, libro: l.id, _de: l.id, ...(g.escenas ? { escenas: g.escenas } : {}), escenasOk: !!g.escenasOk, copiado: !!g.copiado, ...(g.salida ? { salida: g.salida } : {}) }; }
   if (!l) return `<div class="cabecera"><div><p class="eyebrow">Crear</p><h2>Prompts de imágenes</h2></div></div><p class="muted">Crea primero un libro con «Tengo una idea».</p>`;
   const fijosSaga = l.saga ? [...DB.ninos.filter(n => n.saga === l.saga), ...DB.personajes.filter(p => p.saga === l.saga)].filter(p => p.aspecto).map(p => `${p.nombre}: ${p.aspecto}`).join("\n") : "";
   const gpt = (IMG.ia || "chatgpt") === "chatgpt";
-  const pzs = piezasDeLibro(l), conImg = (IMG.salida ? IMG.salida.map(x => x.titulo) : escenasDeLibro(l).split("\n").map(x => x.split(":")[0].trim())).filter(x => pzs.includes(x)), subidas = conImg.filter(pz => imagenPieza(l, pz)).length;
+  const pzs = piezasImg(l), conImg = (IMG.salida ? IMG.salida.map(x => x.titulo) : escenasDeLibro(l).split("\n").map(x => x.split(":")[0].trim())).filter(x => pzs.includes(x)), subidas = conImg.filter(pz => imagenPieza(l, pz)).length;
   const hecho = [!!IMG.escenasOk || !!IMG.salida, !!IMG.salida, !!IMG.copiado, conImg.length > 0 && subidas === conImg.length];
   const actual = hecho.findIndex(x => !x) < 0 ? 4 : hecho.findIndex(x => !x);
   const paso = (n, tit, cuerpo, d) => `<section class="ip-paso${hecho[n] ? " hecho" : ""}${n === actual ? " on" : ""}"><div class="ip-num">${hecho[n] ? "✓" : n + 1}</div><div class="ip-cuerpo"><p class="ip-tit">${tit} ${donde(d)}</p>${cuerpo}</div></section>`;
@@ -1793,6 +1819,7 @@ VISTAS.imagenes = () => {
       ${IMG.verEst ? `${(() => { const faltan = Object.keys(ESTILOS_IMG).filter(k => !tieneMuestra(k)); return `<div class="est-muestras"><span>${faltan.length ? `<b>${faltan.length} estilos</b> solo tienen un boceto. Crea una muestra real de cada uno en ChatGPT (misma escena para todos) y súbelas aquí.` : "Todos los estilos tienen muestra. Puedes cambiar cualquiera subiendo otra con el nombre muestra_<estilo>.png."}</span>
         ${faltan.length ? `<button type="button" class="b peq" id="copMuestras">1 · Copiar mensaje para ChatGPT</button><a class="b b2 peq" href="https://chatgpt.com/" target="_blank" rel="noopener">Abrir ChatGPT</a>` : ""}<button type="button" class="b b2 peq" id="subMuestras">${faltan.length ? "2 · " : ""}Subir muestras</button><input type="file" id="fileMuestras" accept="image/*,.zip,application/zip" multiple hidden></div>`; })()}<div class="est-grid">${Object.keys(ESTILOS_IMG).map(k => `<button type="button" class="est-card${k === usa ? " on" : ""}" data-est-card="${esc(k)}" title="${esc(ESTILOS_DESC[k] || "")}">${k === usa ? '<span class="est-ok">✓ Elegido</span>' : r0 && k === r0.estilo ? '<span class="est-ok est-ok-rec">Recomendado</span>' : ""}${vinetaEstilo(k) ? `<img src="${esc(vinetaEstilo(k))}" alt="" loading="lazy">` : `<span class="est-sin">🎨</span>`}<b>${esc(k)}${tieneMuestra(k) ? "" : ' <span class="est-boceto">boceto</span>'}</b><small>${esc(ESTILOS_DESC[k] || "")}</small></button>`).join("")}</div>` : ""}</div>`; })()}
     ${campo("escenas", "Escenas (una por línea). Para otro estilo en una sola imagen: «Capítulo 3 [esquema]: …»", String(IMG.escenas ?? "").trim() ? IMG.escenas : escenasDeLibro(l), "area")}
+    ${(() => { const cand = piezasDeLibro(l).filter(p => historiasDe(l, p).length >= 3); return cand.length ? `<div class="ip-historias">${cand.map(p => `<label class="chk"><input type="checkbox" data-historias="${esc(p)}"${conHistorias(l).includes(p) ? " checked" : ""}> Una imagen por historia en <b>${esc(p)}</b> (${historiasDe(l, p).length} historias: la primera usa la imagen del capítulo)</label>`).join("")}</div>` : ""; })()}
     <p class="ip-botones"><button type="button" class="b b2" id="escenasAuto" title="Vuelve a poner las escenas que la app saca del texto de cada capítulo">↺ Escenas automáticas</button><button type="button" class="b${hecho[0] ? " b2" : ""}" id="pedirEscenas">${ico("chispa")}Pedir escenas a Claude</button><a class="b b2" href="https://claude.ai/new" target="_blank" rel="noopener">Abrir Claude</a>${hecho[0] ? "" : `<button type="button" class="link" id="escenasOk">Estas escenas ya me valen →</button>`}</p>
     <details class="ip-ajustes"><summary>Ajustes de las imágenes: estilo ${esc(IMG.estilo || estiloPorDefecto(l))}, ${esc((IAS[IMG.ia || "chatgpt"] || [""])[0])}, personajes y ambiente</summary>
       <div class="row"><div class="est-col">${selector("estilo", "Estilo", Object.keys(ESTILOS_IMG).map(k => [k, k]), IMG.estilo || estiloPorDefecto(l))}<p class="est-desc" id="estDesc">${esc(ESTILOS_DESC[IMG.estilo || estiloPorDefecto(l)] || "")}</p></div>
@@ -1834,6 +1861,8 @@ VISTAS.imagenes_on = () => {
   const pe = $("#pedirEstilo"); if (pe) pe.onclick = () => { guardaForm(); const l = libroSel(IMG.libro);
     navigator.clipboard.writeText(`${contextoLibro(l)}\n\nENCARGO: Recomiéndame el estilo de ilustración más adecuado para este libro, según su idea, sus destinatarios y su tono. Elige entre estos estilos de mi app (nombre: técnica):\n${Object.keys(ESTILOS_IMG).map(k => `- ${k}: ${ESTILOS_DESC[k] || ESTILOS_IMG[k].split(":")[0]}`).join("\n")}\n\nDame: 1) el estilo recomendado y por qué, en dos frases; 2) dos alternativas; 3) un prompt de ejemplo en inglés, listo para ChatGPT, con una escena concreta de este libro en el estilo recomendado (sin texto dentro de la imagen).`);
     toast("Encargo copiado: pégalo en el hilo de este libro en Claude"); };
+  $("#main").querySelectorAll("[data-historias]").forEach(c => c.onchange = async () => { guardaForm(); const lb = libroSel(IMG.libro); await activarHistorias(lb, c.dataset.historias, c.checked);
+    IMG.escenas = escenasDeLibro(DB.libros.find(x => x.id === lb.id)); IMG.escenasOk = false; delete IMG.salida; IMG.copiado = false; guardarIMG(); render(); toast(c.checked ? "Escenas añadidas: una por historia" : "Quitadas las escenas por historia"); });
   const ea = $("#escenasAuto"); if (ea) ea.onclick = () => { guardaForm(); IMG.escenas = escenasDeLibro(libroSel(IMG.libro)); IMG.escenasOk = false; delete IMG.salida; IMG.copiado = false; guardarIMG(); render(); toast("Escenas generadas de nuevo a partir del texto del libro"); };
   const oi = $("#ordenImg"); if (oi) oi.onclick = () => ordenarImagenes(libroSel(IMG.libro));
   $("#imgSubir").onclick = () => $("#imgFile").click();
@@ -1924,7 +1953,7 @@ async function instalar() { if (!INSTALAR) return; INSTALAR.prompt(); await INST
 if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 
 // ---------- actualizaciones: nueva versión de la app y datos frescos de la Sheet ----------
-const APP_V = "53"; // súbelo junto con version.json en cada publicación
+const APP_V = "54"; // súbelo junto con version.json en cada publicación
 async function comprobarVersion() {
   try {
     const j = await (await fetch("version.json?t=" + Date.now(), { cache: "no-store" })).json();
@@ -2058,13 +2087,20 @@ function parrafos(texto) {
   }
   return out.join("");
 }
+// Cuerpo de una pieza con una imagen antes de cada historia «### » que la tenga (la n.º 1 usa la de la pieza)
+function cuerpoConHistorias(t) {
+  if (!t.subs || !Object.keys(t.subs).length) return parrafos(t.cuerpo);
+  const lin = t.cuerpo.split("\n"), out = []; let k = 0, tramo = [];
+  lin.forEach(x => { if (/^###\s+\S/.test(x)) { k++; if (t.subs[k]) { out.push(parrafos(tramo.join("\n")), `<img class="lectura-img img-historia" src="${esc(t.subs[k])}" alt="">`); tramo = []; } } tramo.push(x); });
+  out.push(parrafos(tramo.join("\n"))); return out.join("");
+}
 function abrirLectura(l) {
   const id = driveId(l.pdf), m = $("#lector");
   let cuerpo;
   if (id) cuerpo = `<iframe src="https://drive.google.com/file/d/${id}/preview" allow="autoplay" title="${esc(l.titulo)}"></iframe>`;
   else {
     const orden = piezasDeLibro(l);
-    let txt = orden.filter(pz => pz !== "Portada" || textoPieza(l, pz)).map(pz => ({ tipo: pz, tx: textoPieza(l, pz), img: pz === "Portada" ? "" : imagenPieza(l, pz) })).filter(x => x.tx || x.img);
+    let txt = orden.filter(pz => pz !== "Portada" || textoPieza(l, pz)).map(pz => ({ tipo: pz, tx: textoPieza(l, pz), img: pz === "Portada" ? "" : imagenPieza(l, pz), subs: Object.fromEntries(subPiezas(l, pz).map(x => [x.match(RE_SUB)[2], imagenPieza(l, x)]).filter(x => x[1])) })).filter(x => x.tx || x.img);
     if (txt.length > 2) txt = txt.filter(x => x.tipo !== "Índice"); // la app monta el índice clicable
     // Apertura de cada pieza: su primer «## Título» pasa a ser el título grande y una línea «*PARTE …*» al principio, la portadilla de la parte.
     txt.forEach(t => { let c = t.tx ? t.tx.contenido : "";
@@ -2080,7 +2116,7 @@ function abrirLectura(l) {
     const etiqueta = t => { const m = t.tipo.match(/^(Capítulo|Módulo|Unidad) (\d+)$/); return m && NUM_TXT[+m[2]] ? `${m[1]} ${NUM_TXT[+m[2]]}` : t.tipo; };
     cuerpo = txt.length ? `<article class="lectura" id="top-lectura">${portadaImg(l) ? `<img class="lectura-portada" src="${esc(portadaImg(l))}" alt="">` : ""}<h1>${esc(l.titulo)}</h1>${l.lema ? `<p class="lema">${esc(l.lema)}</p>` : ""}
       ${txt.length > 2 ? `<nav class="lectura-indice"><p class="eyebrow">Índice</p><ul>${txt.map((t, i) => `${t.parte ? `<li class="idx-parte">${esc(t.parte)}</li>` : ""}<li><a href="#sec-${i}"><span>${esc(t.tipo)}</span>${t.titulo ? ` ${esc(t.titulo)}` : ""}</a></li>`).join("")}</ul></nav>` : ""}
-      ${txt.map((t, i) => `${t.parte ? `<div class="parte-portadilla"><span>${esc(t.parte.split(/\s*[·:–-]\s*/)[0])}</span><b>${esc(t.parte.split(/\s*[·:–-]\s*/).slice(1).join(" · "))}</b></div>` : ""}<section id="sec-${i}" class="${t.titulo ? "con-apertura" : ""}${/^Dedicatoria/.test(t.tipo) ? " dedicatoria" : ""}"><div class="apertura"><p class="eyebrow">${esc(etiqueta(t))}${txt.length > 2 ? ` <a class="al-indice" href="#top-lectura">↑ Índice</a>` : ""}</p>${t.titulo ? `<h2>${enLinea(t.titulo)}</h2><span class="orla"></span>` : ""}</div>${t.img ? `<img class="lectura-img" src="${esc(t.img)}" alt="">` : ""}<div class="cuerpo">${t.cuerpo ? parrafos(t.cuerpo) : ""}</div></section>`).join("")}</article>`
+      ${txt.map((t, i) => `${t.parte ? `<div class="parte-portadilla"><span>${esc(t.parte.split(/\s*[·:–-]\s*/)[0])}</span><b>${esc(t.parte.split(/\s*[·:–-]\s*/).slice(1).join(" · "))}</b></div>` : ""}<section id="sec-${i}" class="${t.titulo ? "con-apertura" : ""}${/^Dedicatoria/.test(t.tipo) ? " dedicatoria" : ""}"><div class="apertura"><p class="eyebrow">${esc(etiqueta(t))}${txt.length > 2 ? ` <a class="al-indice" href="#top-lectura">↑ Índice</a>` : ""}</p>${t.titulo ? `<h2>${enLinea(t.titulo)}</h2><span class="orla"></span>` : ""}</div>${t.img ? `<img class="lectura-img" src="${esc(t.img)}" alt="">` : ""}<div class="cuerpo">${t.cuerpo ? cuerpoConHistorias(t) : ""}</div></section>`).join("")}</article>`
       : `<div class="lectura vacia">${ico("catalogo")}<h2>Aún no hay nada que leer</h2><p>Este libro todavía no tiene PDF ni textos guardados. Usa «Escribir con Claude» en sus piezas y guarda los resultados: aparecerán aquí en orden. Cuando tengas el PDF final, pega su enlace de Drive en «Editar datos».</p></div>`;
   }
   m.innerHTML = `<header><button class="link" id="cerrarLector">${ico("volver")}Volver</button><b>${esc(l.titulo)}</b>${l.edicion ? `<span class="tag">${esc(l.edicion)}</span>` : ""}${id ? `<a class="link" href="https://drive.google.com/file/d/${id}/view" target="_blank" rel="noopener">Abrir en Drive</a>` : "<span></span>"}</header><div class="lector-cuerpo">${cuerpo}</div>`;

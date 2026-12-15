@@ -575,3 +575,9 @@ textarea.guia-campo{min-height:110px}
 .pegar-piezas textarea { min-height: 220px; width: 100%; }
 .pc-lista { list-style: none; padding: 0; margin: 10px 0; }
 .pc-lista li { display: flex; gap: 10px; align-items: center; margin: 6px 0; font-size: .9rem; }
+
+/* Una imagen por historia */
+.ip-historias { background: #f4f0ff; border-radius: 10px; padding: 8px 12px; margin: 8px 0; font-size: .92rem; }
+.ip-historias .chk { display: flex; gap: 8px; align-items: center; margin: 4px 0; }
+.ip-historias input { width: auto; }
+.img-historia { margin-top: 26px; }
