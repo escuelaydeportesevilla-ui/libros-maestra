@@ -610,3 +610,5 @@ textarea.guia-campo{min-height:110px}
 .pe-situacion p { margin: 4px 0 0; font-size: .93rem; }
 .pe-sit-ico { font-size: 1.5rem; line-height: 1; }
 .pieza-editor .pe-pie { position: sticky; bottom: -1px; background: var(--crema, #f8f4ec); z-index: 2; padding-bottom: 12px; }
+.login-version { font-size: .8rem; opacity: .7; margin: -4px 0 10px; letter-spacing: .05em; }
+.app-v { display: block; opacity: .6; font-size: .72rem; }
