@@ -1981,7 +1981,7 @@ async function instalar() { if (!INSTALAR) return; INSTALAR.prompt(); await INST
 if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 
 // ---------- actualizaciones: nueva versión de la app y datos frescos de la Sheet ----------
-const APP_V = "57"; // súbelo junto con version.json en cada publicación
+const APP_V = "58"; // súbelo junto con version.json en cada publicación
 // El número de versión se ve en la pantalla de entrada y bajo el nombre de la app en el menú
 [["#loginVersion", "Versión " + APP_V], ["#appVersion", "v" + APP_V]].forEach(([q, t]) => { const e = document.querySelector(q); if (e) e.textContent = t; });
 async function comprobarVersion() {
@@ -2212,24 +2212,28 @@ function abrirPieza(l0, pieza) {
           : "Si quieres modificarla: cambia el texto aquí, o copia el encargo y pide a Claude una versión nueva, pégala y pulsa «Guardar cambios». Si no, pasa a la siguiente."}${proxima ? ` Después irás a «${esc(proxima)}».` : ""}</p></div></div>
       <div class="pe-cab"><h2>${esc(pieza)}</h2>
         <div class="pe-estado"><span class="el-chip ${ec.k}">${ec.ico} ${esc(ec.txt)}</span>${ec.k === "libro" ? ` <button class="link" data-st="en curso" title="La saca del libro hasta que la vuelvas a dar por buena">Sacar del libro</button>` : ""}</div></div>
-      <div class="pe-pasos">
-        <section><p class="paso"><b>1</b> Encargo para Claude ${donde("claude")}</p>
-          <p class="pe-ayuda">Cópialo y pégalo en el hilo de este libro en Claude. Si quieres cambios, pídeselos allí.</p>
+      <div class="pe-pasos${tx ? " con-texto" : ""}">
+        <section class="pe-encargo">${tx ? `<details class="pe-rehacer"${m.dataset.rehacer ? " open" : ""}><summary><b>¿Quieres rehacerla o cambiarla con Claude?</b> <span class="muted">· opcional, solo si no te vale el texto</span></summary>` : `<p class="paso"><b>1</b> Copia el encargo y pégalo en Claude ${donde("claude")}</p>`}
+          <p class="pe-ayuda">${tx ? "Escribe abajo qué quieres cambiar, copia el encargo y pégalo en el hilo del libro en Claude. Luego pega su nueva versión en el texto de la pieza." : "Cópialo y pégalo en el hilo de este libro en Claude. Si quieres cambios, pídeselos allí."}</p>
           <label>Indicaciones tuyas para esta pieza (opcional)<textarea id="peNotas" placeholder="Por ejemplo: que incluya un caso práctico de un campamento de verano">${esc(m.dataset.notas || "")}</textarea></label>
           <p class="pe-botones"><button class="b" id="peCopiar">${ico("copiar")}Copiar encargo</button><a class="b b2" href="https://claude.ai/new" target="_blank" rel="noopener">Abrir Claude</a></p>
           <details><summary>Ver el encargo completo</summary><pre id="pePrompt"></pre></details>
-        </section>
-        <section><p class="paso"><b>2</b> Texto de la pieza ${donde("app")} ${tx ? `<span class="muted">· guardado el ${esc((tx.fecha || "").slice(0, 10))}</span>` : ""}</p>
+        ${tx ? "</details>" : ""}</section>
+        <section class="pe-textosec">${tx ? `<p class="paso pe-que">${/^Dedicatoria/.test(pieza) && opcionesDe(tx.contenido).length > 1
+            ? `<b>1</b> Elige una opción con «Quedarme con esta» &nbsp; <b>2</b> Pulsa «${proxima ? "✅ Al libro y siguiente →" : "✅ Dar por buena: al libro"}» abajo`
+            : ec.k === "libro" ? `Está en el libro. Puedes leerla o cambiarla aquí y pulsar «Guardar cambios».`
+            : `<b>1</b> Lee el texto &nbsp; <b>2</b> Si está bien, pulsa «${proxima ? "✅ Al libro y siguiente →" : "✅ Dar por buena: al libro"}» abajo`}</p>` : ""}
+          <p class="paso">${tx ? "" : "<b>2</b> "}Texto de la pieza ${donde("app")} ${tx ? `<span class="muted">· guardado el ${esc((tx.fecha || "").slice(0, 10))}</span>` : `<span class="muted">· pega aquí lo que te dé Claude y pulsa «✅ Al libro»</span>`}</p>
           <div id="peAvisos"></div>
           <textarea id="peTexto" class="pe-texto" placeholder="Pega aquí la versión final que te dé Claude. Esto es lo que se guarda en el libro.">${esc(tx ? tx.contenido : "")}</textarea>
           <p class="muted" id="peCuenta">${tx ? palabras(tx.contenido) + " palabras" : "Aún no hay texto"}</p>
         </section>
-        <section class="pe-imagen"><p class="paso"><b>3</b> Ilustración de la pieza <span class="muted">· opcional</span></p>
+        <section class="pe-imagen"><p class="paso">Ilustración de la pieza <span class="muted">· opcional</span></p>
           <div class="pe-img-fila">${imagenPieza(l, pieza) ? `<img src="${esc(imagenPieza(l, pieza))}" alt="">` : `<div class="pe-img-vacia">${ico("imagenes")}</div>`}
             <div><p class="muted">${pieza === "Portada" ? "La imagen de la portada del libro." : "Sale al principio de esta pieza en «Ver el libro»."} Se guarda una copia reducida para verla en la app; el original en alta resolución consérvalo para la imprenta.</p>
               <button class="b b2 peq" id="peSubirImg">${ico("imagenes")}${imagenPieza(l, pieza) ? "Cambiar imagen" : "Subir imagen"}</button>${imagenPieza(l, pieza) ? ` <button class="link" id="peQuitarImg">Quitar</button>` : ""}<input type="file" id="peFileImg" accept="image/*" hidden></div></div>
         </section>
-        ${pieza === "Portada" ? `<section class="pe-titulo"><p class="paso"><b>4</b> Título y lema elegidos</p>
+        ${pieza === "Portada" ? `<section class="pe-titulo"><p class="paso">Título y lema elegidos</p>
           <p class="muted">Lo que pongas aquí pasa a ser el título del libro y lo usarán todos los demás encargos (contraportada, prólogo…).</p>
           <div class="row"><label>Título<input id="peTitulo" value="${esc(l.titulo || "")}"></label><label>Lema o subtítulo<input id="peLema" value="${esc(l.lema || "")}"></label></div>
         </section>` : ""}
