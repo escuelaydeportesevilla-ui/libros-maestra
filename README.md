@@ -23,3 +23,6 @@ La URL es la llave de tus datos: no la compartas. El código del repositorio no 
 ## Forma de escribir
 
 Las premisas comunes de escritura (gancho, ritmo, conexión, claridad, diseño y el método de trabajo con borradores) están en `PREMISAS` de `plantillas.js`. Entran en todos los encargos para Claude y se ven en «Cómo se trabaja».
+
+## Editor de piezas (v58)
+Si la pieza ya tiene texto, el editor lo muestra primero con los pasos que tocan (elegir o leer y «✅ Al libro y siguiente»); el encargo para Claude queda plegado como opción para rehacerla.
