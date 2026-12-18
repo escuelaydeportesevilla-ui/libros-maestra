@@ -1311,8 +1311,8 @@ function pegarCompletadas(l) {
 }
 // Opciones numeradas de una dedicatoria («Opción 1…», «**Opción 2 (comercial)**», «### Opción 3»)
 function opcionesDe(texto) {
-  const t = String(texto || ""), re = /^\s*(?:#{1,4}\s*|\*\*)?Opci[oó]n\s*(\d+)[^\n]*$/gim, cab = [...t.matchAll(re)];
-  return cab.map((m, k) => ({ n: m[1], titulo: m[0].replace(/[#*]/g, "").trim(), texto: t.slice(m.index + m[0].length, k + 1 < cab.length ? cab[k + 1].index : t.length).replace(/^\s*-{3,}\s*$/gm, "").trim() }));
+  const t = String(texto || ""), re = /^\s*(?:#{1,4}\s*|\*\*)?(?:dedicatoria\s*[·:–-]\s*)?(?:Opci[oó]n\s*(\d+)|Versi[oó]n\s+(general|comercial))[^\n]*$/gim, cab = [...t.matchAll(re)];
+  return cab.map((m, k) => ({ n: m[1] || m[2], titulo: m[0].replace(/[#*]/g, "").trim(), texto: t.slice(m.index + m[0].length, k + 1 < cab.length ? cab[k + 1].index : t.length).replace(/^\s*-{3,}\s*$/gm, "").trim() }));
 }
 function promptPieza(l, pieza) {
   const t = TIPOS_LIBRO[l.tipo] || TIPOS_LIBRO.cuento, a = DB.autores.find(x => x.id === l.autor) || {};
@@ -1953,7 +1953,7 @@ async function instalar() { if (!INSTALAR) return; INSTALAR.prompt(); await INST
 if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 
 // ---------- actualizaciones: nueva versión de la app y datos frescos de la Sheet ----------
-const APP_V = "54"; // súbelo junto con version.json en cada publicación
+const APP_V = "55"; // súbelo junto con version.json en cada publicación
 async function comprobarVersion() {
   try {
     const j = await (await fetch("version.json?t=" + Date.now(), { cache: "no-store" })).json();
@@ -2175,7 +2175,7 @@ function abrirPieza(l0, pieza) {
     const gp = guiaActiva(l) ? guiaActual(l) : null, pasoG = gp && gp.auto >= 0 ? gp.pasos[gp.auto] : null;
     m.innerHTML = `<div class="modal-caja pieza-editor"><button class="cerrar" aria-label="Cerrar">×</button>
       <p class="eyebrow">${esc(l.titulo)}</p>
-      ${pasoG ? `<p class="pe-guia">🧭 Paso ${gp.auto + 1} de ${gp.pasos.length}: <b>${esc(pasoG.t)}</b> · Aquí: 1) Copiar encargo → 2) pégalo en Claude → 3) pega la respuesta abajo y pulsa «${proxima ? "Hecha y siguiente" : "Guardar y marcar como hecha"}».</p>` : ""}
+      ${pasoG ? `<p class="pe-guia">🧭 Paso ${gp.auto + 1} de ${gp.pasos.length}: <b>${esc(pasoG.t)}</b> · ${tx && /^Dedicatoria/.test(pieza) && opcionesDe(tx.contenido).length > 1 ? `Esta pieza ya tiene texto, con ${opcionesDe(tx.contenido).length} opciones. Aquí: 1) en el recuadro amarillo pulsa «Quedarme con esta» en la que prefieras → 2) pulsa «${proxima ? "Hecha y siguiente →" : "Guardar y marcar como hecha"}» abajo.` : tx ? `Esta pieza ya tiene texto. Aquí: 1) léelo y retócalo si quieres → 2) pulsa «${proxima ? "Hecha y siguiente →" : "Guardar y marcar como hecha"}» abajo. Solo si quieres rehacerlo, copia el encargo para Claude.` : `Aquí: 1) Copiar encargo → 2) pégalo en Claude → 3) pega la respuesta abajo y pulsa «${proxima ? "Hecha y siguiente" : "Guardar y marcar como hecha"}».`}</p>` : ""}
       <div class="pe-cab"><h2>${esc(pieza)}</h2>
         <div class="pe-estado">${ESTADO_PIEZA.map(e => `<button class="paso-est${s === e ? " on" : ""}" data-st="${e}">${e[0].toUpperCase() + e.slice(1)}</button>`).join("")}</div></div>
       <div class="pe-pasos">
@@ -2186,9 +2186,9 @@ function abrirPieza(l0, pieza) {
           <details><summary>Ver el encargo completo</summary><pre id="pePrompt"></pre></details>
         </section>
         <section><p class="paso"><b>2</b> Texto de la pieza ${donde("app")} ${tx ? `<span class="muted">· guardado el ${esc((tx.fecha || "").slice(0, 10))}</span>` : ""}</p>
+          <div id="peAvisos"></div>
           <textarea id="peTexto" class="pe-texto" placeholder="Pega aquí la versión final que te dé Claude. Esto es lo que se guarda en el libro.">${esc(tx ? tx.contenido : "")}</textarea>
           <p class="muted" id="peCuenta">${tx ? palabras(tx.contenido) + " palabras" : "Aún no hay texto"}</p>
-          <div id="peAvisos"></div>
         </section>
         <section class="pe-imagen"><p class="paso"><b>3</b> Ilustración de la pieza <span class="muted">· opcional</span></p>
           <div class="pe-img-fila">${imagenPieza(l, pieza) ? `<img src="${esc(imagenPieza(l, pieza))}" alt="">` : `<div class="pe-img-vacia">${ico("imagenes")}</div>`}
