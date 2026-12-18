@@ -581,3 +581,32 @@ textarea.guia-campo{min-height:110px}
 .ip-historias .chk { display: flex; gap: 8px; align-items: center; margin: 4px 0; }
 .ip-historias input { width: auto; }
 .img-historia { margin-top: 26px; }
+
+/* Estado claro del libro, pieza a pieza (v56) */
+.el-resumen { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.el-chip { border-radius: 999px; padding: 5px 12px; font-size: .88rem; font-weight: 600; }
+.el-chip.libro { background: #e4f5e6; color: #23692d; }
+.el-chip.revisar { background: #fff3d6; color: #8a5a00; }
+.el-chip.pendiente { background: #eef0f5; color: #4a4f66; }
+.el-siguiente { display: flex; align-items: center; justify-content: space-between; gap: 16px; background: linear-gradient(120deg, #fff8e6, #fdf1d3); border: 1px solid #f0d08a; border-radius: 14px; padding: 14px 18px; margin: 10px 0 16px; }
+.el-siguiente.ok { background: #e9f7ec; border-color: #b6e0bf; }
+.el-siguiente b { display: block; font-size: 1.15rem; margin: 2px 0; }
+.el-siguiente span { font-size: .9rem; color: var(--muted, #666); }
+.el-grupo { margin: 14px 0; }
+.el-grupo summary { cursor: pointer; }
+.el-lista { list-style: none; padding: 0; margin: 6px 0; display: grid; gap: 6px; }
+.el-fila { display: grid; grid-template-columns: 28px minmax(140px, 1.2fr) 2fr auto; align-items: center; gap: 10px; background: #fff; border: 1px solid var(--linea, #eee); border-radius: 10px; padding: 8px 12px; }
+.el-fila.libro { border-left: 4px solid #4caf62; }
+.el-fila.revisar { border-left: 4px solid #e0a52a; }
+.el-fila.pendiente { border-left: 4px solid #b8bdd0; }
+.el-nom { font-weight: 600; text-align: left; }
+.el-est { font-size: .87rem; color: var(--muted, #666); }
+.el-av { display: block; color: #8a5a00; }
+@media (max-width: 700px) { .el-fila { grid-template-columns: 24px 1fr; } .el-fila .el-est, .el-fila .b { grid-column: 2; } .el-siguiente { flex-direction: column; align-items: flex-start; } }
+.pe-situacion { display: flex; gap: 12px; align-items: flex-start; border-radius: 12px; padding: 12px 16px; margin: 6px 0 12px; }
+.pe-situacion.libro { background: #e9f7ec; border: 1px solid #b6e0bf; }
+.pe-situacion.revisar { background: #fff6e0; border: 1px solid #f0c56a; }
+.pe-situacion.pendiente { background: #eef3ff; border: 1px solid #c5d3f3; }
+.pe-situacion p { margin: 4px 0 0; font-size: .93rem; }
+.pe-sit-ico { font-size: 1.5rem; line-height: 1; }
+.pieza-editor .pe-pie { position: sticky; bottom: -1px; background: var(--crema, #f8f4ec); z-index: 2; padding-bottom: 12px; }
