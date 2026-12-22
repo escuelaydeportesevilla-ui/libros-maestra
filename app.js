@@ -2004,17 +2004,17 @@ async function instalar() { if (!INSTALAR) return; INSTALAR.prompt(); await INST
 if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 
 // ---------- actualizaciones: nueva versión de la app y datos frescos de la Sheet ----------
-const APP_V = "73"; // súbelo junto con version.json en cada publicación
+const APP_V = "74"; // súbelo junto con version.json en cada publicación
 // El número de versión se ve en la pantalla de entrada y bajo el nombre de la app en el menú
 // ---------- «⚠️ Algo no funciona»: copia un informe para pegarlo en el hilo del libro ----------
 const ERRORES_APP = [];
 addEventListener("error", e => { ERRORES_APP.push(String(e.message || e.error || "error").slice(0, 200)); if (ERRORES_APP.length > 5) ERRORES_APP.shift(); });
 addEventListener("unhandledrejection", e => { ERRORES_APP.push(String((e.reason && e.reason.message) || e.reason || "promesa").slice(0, 200)); if (ERRORES_APP.length > 5) ERRORES_APP.shift(); });
-function informeFallo() {
+function informeFallo(que) {
   const l = LIBRO ? DB.libros.find(x => x.id === LIBRO) : null, m = $("#modal"), abierto = m && m.classList.contains("abierto");
   const modal = abierto ? [(m.querySelector("h2") || {}).textContent, (m.querySelector(".pe-situacion b") || {}).textContent].filter(Boolean).join(" · ") : "";
-  return `⚠️ ALGO NO FUNCIONA EN LA APP (Gestor de Libros)
-Qué ha pasado (escríbelo aquí en una frase): 
+  return `AVISO DE FALLO EN LA APP (Gestor de Libros)
+Qué ha pasado: ${que}
 
 — Datos que añade la app —
 Versión: ${APP_V} · ${new Date().toLocaleString("es-ES")}
@@ -2024,7 +2024,10 @@ ${ERRORES_APP.length ? "Errores técnicos: " + ERRORES_APP.join(" | ") : "Sin er
 (Para el hilo del libro: pásale esto al hilo «Mejorar la app Gestor de Libros» y dile al autor que ya está avisado.)`;
 }
 document.addEventListener("click", e => { const b = e.target.closest("[data-fallo]"); if (!b) return; e.preventDefault(); e.stopPropagation();
-  navigator.clipboard.writeText(informeFallo()).then(() => toast("Copiado. Pégalo en el hilo del libro en Claude y escribe en una frase qué ha pasado"), () => prompt("Copia este texto y pégalo en el hilo del libro:", informeFallo())); }, true);
+  const que = (prompt("¿Qué ha fallado? Escríbelo en una frase (si no ha fallado nada, pulsa Cancelar):") || "").trim();
+  if (!que) return;
+  const inf = informeFallo(que);
+  navigator.clipboard.writeText(inf).then(() => toast("Aviso copiado: pégalo en el hilo del libro en Claude"), () => prompt("Copia este texto y pégalo en el hilo del libro:", inf)); }, true);
 [["#loginVersion", "Versión " + APP_V], ["#appVersion", "v" + APP_V]].forEach(([q, t]) => { const e = document.querySelector(q); if (e) e.textContent = t; });
 async function comprobarVersion() {
   try {
@@ -2449,7 +2452,7 @@ function abrirVenta(l0) {
         let e = $("#vtError"); if (!e) { e = document.createElement("p"); e.id = "vtError"; e.className = "vt-error"; $("#vtPegar").after(e); } e.textContent = "⚠️ " + aviso; return; }
       leerForm(); if (r.palabras) r.palabras = r.palabras.concat(Array(7).fill("")).slice(0, 7); if (r.categorias) r.categorias = r.categorias.concat(Array(3).fill("")).slice(0, 3);
       c = { ...c, ...r }; pintar(); await guardarV(true); toast("Repartido en los campos y guardado. Revísalos"); pintar(); };
-    $("#vtGuardar").onclick = async () => { await guardarV(); pintar(); };
+    $("#vtGuardar").onclick = async () => { await guardarV(); m.classList.remove("abierto"); m.onclick = null; render(); };
   };
   const cerrar = async () => { if (sucio) await guardarV(true); m.classList.remove("abierto"); m.onclick = null; render(); };
   pintar(); m.classList.add("abierto");

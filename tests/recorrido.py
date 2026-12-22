@@ -119,9 +119,9 @@ with sync_playwright() as p:
     # 8 ficha de venta
     pg.click("#venta"); pg.wait_for_timeout(300); pg.click("#vtEncargo"); ok("encargo venta", "FICHA DE VENTA" in clip())
     pg.fill("#vtPegar","```\n=== SUBTÍTULO ===\nSub\n=== DESCRIPCIÓN ===\nDesc larga.\n=== PALABRAS CLAVE ===\na\nb\nc\nd\ne\nf\ng\n=== CATEGORÍAS ===\nLibros › X\n=== PRECIO ===\nTapa blanda: 12,95 € · Kindle: 4,99 € · motivo\n```"); pg.click("#vtRepartir"); pg.wait_for_timeout(500)
-    pg.select_option("[data-v=ia]","Sí: texto e imágenes"); pg.click("#vtGuardar"); pg.wait_for_timeout(400)
-    ok("ficha de venta completa", "completa" in pg.locator(".pe-situacion b").inner_text(), pg.locator(".pe-situacion b").inner_text())
-    pg.locator("#modal.abierto .cerrar").click(); pg.wait_for_timeout(400)
+    pg.select_option("[data-v=ia]","Sí: texto e imágenes"); pg.wait_for_timeout(200)
+    pg.click("#vtGuardar"); pg.wait_for_timeout(500); ok("guardar ficha cierra", pg.locator("#modal.abierto").count()==0)
+    ok("ficha de venta completa", pg.evaluate(f"faltaVenta(DB.libros.find(x=>x.id==='{lid}')).length")==0)
     # 9 a la venta
     ok("puede ponerse a la venta", pg.evaluate(f"puedeVender(DB.libros.find(x=>x.id==='{lid}'))")==True)
     b=pg.locator('[data-estado="A la venta"]')
