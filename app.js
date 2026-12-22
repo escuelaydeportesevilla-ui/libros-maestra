@@ -205,6 +205,8 @@ function situacion(l) {
   const empezado = p.piezas.some(x => p.de(x) !== "pendiente") || DB.textos.some(t => t.libro === l.id && t.clase === "texto");
   const imgs = p.piezas.filter(esImg).filter(x => p.de(x) !== "hecho"), sinPortada = !portadaImg(l);
   if (MANUALES.includes(l.estado) && problemasLibro(l).length) return { estado: "Revisión", que: `Estaba como «${l.estado}», pero ${problemasLibro(l).length === 1 ? "una pieza tiene" : problemasLibro(l).length + " piezas tienen"} avisos sin resolver. Resuélvelos y vuelve a marcarlo.`, bloqueado: l.estado };
+  // Si se revisó un PDF y luego se cambió por otro, hay que revisar el nuevo antes de seguir como terminado
+  if (MANUALES.includes(l.estado) && driveId(l.pdf) && revisionDe(l).pdf && !revisionVigente(l)) return { estado: "Revisión", que: "Has guardado un PDF nuevo: pasa la «🔍 Revisión final» sobre él. Cuando salga sin fallos, vuelve a darlo por terminado." };
   if (MANUALES.includes(l.estado)) return { estado: l.estado, que: l.estado === "Terminado" ? "Listo para imprenta. Cuando lo publiques, ponlo a la venta." : "Publicado y a la venta." };
   if (!empezado) return { estado: "Idea", que: "Abre la primera pieza y escríbela con Claude: el libro pasará a «Escribiendo»." };
   if (faltan.length) return { estado: "Escribiendo", que: `Faltan ${faltan.length} de ${textos.length} piezas de texto. Cuando las termines, pasará a «Ilustrando».` };
@@ -2002,7 +2004,7 @@ async function instalar() { if (!INSTALAR) return; INSTALAR.prompt(); await INST
 if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 
 // ---------- actualizaciones: nueva versión de la app y datos frescos de la Sheet ----------
-const APP_V = "72"; // súbelo junto con version.json en cada publicación
+const APP_V = "73"; // súbelo junto con version.json en cada publicación
 // El número de versión se ve en la pantalla de entrada y bajo el nombre de la app en el menú
 // ---------- «⚠️ Algo no funciona»: copia un informe para pegarlo en el hilo del libro ----------
 const ERRORES_APP = [];
@@ -2330,7 +2332,10 @@ const ventaDe = l => { try { return JSON.parse(l.venta || "{}"); } catch { retur
 const INFANTIL = l => ["cuento", "juvenil"].includes(l.tipo);
 function camposVenta(l) {
   const v = ventaDe(l), a = DB.autores.find(x => x.id === l.autor) || {};
-  return { titulo: v.titulo || l.titulo || "", subtitulo: v.subtitulo ?? (l.lema || ""), serie: v.serie ?? nombreSaga(l.saga),
+  const sub = v.subtitulo ?? (l.lema || ""), tit0 = v.titulo || l.titulo || "";
+  // KDP: el título va sin el subtítulo («Título. Subtítulo» → «Título»)
+  const tit = sub && tit0.toLowerCase().endsWith(sub.toLowerCase()) && tit0.length > sub.length ? tit0.slice(0, -sub.length).replace(/[\s.:·–-]+$/, "") : tit0;
+  return { titulo: tit, subtitulo: sub, serie: v.serie ?? nombreSaga(l.saga),
     autor: v.autor || a.nombre || "", descripcion: v.descripcion || "", palabras: (v.palabras || []).concat(Array(7).fill("")).slice(0, 7),
     categorias: (v.categorias || []).concat(Array(3).fill("")).slice(0, 3), edad: v.edad || "", isbn: v.isbn || "", ia: v.ia || "",
     precio_papel: v.precio_papel || "", coste: v.coste || "", precio_ebook: v.precio_ebook || "", recomendado: v.recomendado || "" };
