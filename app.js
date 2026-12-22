@@ -1997,7 +1997,7 @@ async function instalar() { if (!INSTALAR) return; INSTALAR.prompt(); await INST
 if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 
 // ---------- actualizaciones: nueva versión de la app y datos frescos de la Sheet ----------
-const APP_V = "63"; // súbelo junto con version.json en cada publicación
+const APP_V = "64"; // súbelo junto con version.json en cada publicación
 // El número de versión se ve en la pantalla de entrada y bajo el nombre de la app en el menú
 [["#loginVersion", "Versión " + APP_V], ["#appVersion", "v" + APP_V]].forEach(([q, t]) => { const e = document.querySelector(q); if (e) e.textContent = t; });
 async function comprobarVersion() {
@@ -2140,12 +2140,13 @@ function cuerpoConHistorias(t) {
   lin.forEach(x => { if (/^###\s+\S/.test(x)) { k++; if (t.subs[k]) { out.push(parrafos(tramo.join("\n")), `<img class="lectura-img img-historia" src="${esc(t.subs[k])}" alt="">`); tramo = []; } } tramo.push(x); });
   out.push(parrafos(tramo.join("\n"))); return out.join("");
 }
-function abrirLectura(l) {
-  const id = driveId(l.pdf), m = $("#lector");
+// El libro (o una sola pieza, «solo») en HTML de lectura
+function htmlLectura(l, solo) {
+  const id = solo ? "" : driveId(l.pdf);
   let cuerpo;
   if (id) cuerpo = `<iframe src="https://drive.google.com/file/d/${id}/preview" allow="autoplay" title="${esc(l.titulo)}"></iframe>`;
   else {
-    const orden = piezasDeLibro(l);
+    const orden = solo ? [solo] : piezasDeLibro(l);
     let txt = orden.filter(pz => pz !== "Portada" || textoPieza(l, pz)).map(pz => ({ tipo: pz, tx: textoPieza(l, pz), img: pz === "Portada" ? "" : imagenPieza(l, pz), subs: Object.fromEntries(subPiezas(l, pz).map(x => [x.match(RE_SUB)[2], imagenPieza(l, x)]).filter(x => x[1])) })).filter(x => x.tx || x.img);
     if (txt.length > 2) txt = txt.filter(x => x.tipo !== "Índice"); // la app monta el índice clicable
     // Apertura de cada pieza: su primer «## Título» pasa a ser el título grande y una línea «*PARTE …*» al principio, la portadilla de la parte.
@@ -2160,14 +2161,39 @@ function abrirLectura(l) {
     });
     const NUM_TXT = ["", "uno", "dos", "tres", "cuatro", "cinco", "seis", "siete", "ocho", "nueve", "diez", "once", "doce", "trece", "catorce", "quince", "dieciséis", "diecisiete", "dieciocho", "diecinueve", "veinte", "veintiuno", "veintidós", "veintitrés", "veinticuatro", "veinticinco"];
     const etiqueta = t => { const m = t.tipo.match(/^(Capítulo|Módulo|Unidad) (\d+)$/); return m && NUM_TXT[+m[2]] ? `${m[1]} ${NUM_TXT[+m[2]]}` : t.tipo; };
-    cuerpo = txt.length ? `<article class="lectura" id="top-lectura">${portadaImg(l) ? `<img class="lectura-portada" src="${esc(portadaImg(l))}" alt="">` : ""}<h1>${esc(l.titulo)}</h1>${l.lema ? `<p class="lema">${esc(l.lema)}</p>` : ""}
+    cuerpo = txt.length ? `<article class="lectura" id="top-lectura">${solo ? "" : `${portadaImg(l) ? `<img class="lectura-portada" src="${esc(portadaImg(l))}" alt="">` : ""}<h1>${esc(l.titulo)}</h1>${l.lema ? `<p class="lema">${esc(l.lema)}</p>` : ""}`}
       ${txt.length > 2 ? `<nav class="lectura-indice"><p class="eyebrow">Índice</p><ul>${txt.map((t, i) => `${t.parte ? `<li class="idx-parte">${esc(t.parte)}</li>` : ""}<li><a href="#sec-${i}"><span>${esc(t.tipo)}</span>${t.titulo ? ` ${esc(t.titulo)}` : ""}</a></li>`).join("")}</ul></nav>` : ""}
       ${txt.map((t, i) => `${t.parte ? `<div class="parte-portadilla"><span>${esc(t.parte.split(/\s*[·:–-]\s*/)[0])}</span><b>${esc(t.parte.split(/\s*[·:–-]\s*/).slice(1).join(" · "))}</b></div>` : ""}<section id="sec-${i}" class="${t.titulo ? "con-apertura" : ""}${/^Dedicatoria/.test(t.tipo) ? " dedicatoria" : ""}"><div class="apertura"><p class="eyebrow">${esc(etiqueta(t))}${txt.length > 2 ? ` <a class="al-indice" href="#top-lectura">↑ Índice</a>` : ""}</p>${t.titulo ? `<h2>${enLinea(t.titulo)}</h2><span class="orla"></span>` : ""}</div>${t.img ? `<img class="lectura-img" src="${esc(t.img)}" alt="">` : ""}<div class="cuerpo">${t.cuerpo ? cuerpoConHistorias(t) : ""}</div></section>`).join("")}</article>`
       : `<div class="lectura vacia">${ico("catalogo")}<h2>Aún no hay nada que leer</h2><p>Este libro todavía no tiene PDF ni textos guardados. Usa «Escribir con Claude» en sus piezas y guarda los resultados: aparecerán aquí en orden. Cuando tengas el PDF final, pega su enlace de Drive en «Editar datos».</p></div>`;
   }
+  return { id, cuerpo };
+}
+function abrirLectura(l) {
+  const { id, cuerpo } = htmlLectura(l), m = $("#lector");
   m.innerHTML = `<header><button class="link" id="cerrarLector">${ico("volver")}Volver</button><b>${esc(l.titulo)}</b>${l.edicion ? `<span class="tag">${esc(l.edicion)}</span>` : ""}${id ? `<a class="link" href="https://drive.google.com/file/d/${id}/view" target="_blank" rel="noopener">Abrir en Drive</a>` : "<span></span>"}</header><div class="lector-cuerpo">${cuerpo}</div>`;
   m.classList.add("abierto"); document.body.style.overflow = "hidden";
   $("#cerrarLector").onclick = () => { m.classList.remove("abierto"); m.innerHTML = ""; document.body.style.overflow = ""; };
+}
+
+// Leer una sola pieza en una ventana aparte (sin mostrar el texto en el editor). alLibro/rehacer: botones al pie.
+function leerPiezaAparte(l, pieza, alLibro, rehacer) {
+  const { cuerpo } = htmlLectura(l, pieza);
+  // Los estilos de la app van dentro de la ventana (una ventana en blanco no siempre carga la hoja de estilos)
+  const css = [...document.styleSheets].map(h => { try { return [...h.cssRules].map(r => r.cssText).join("\n"); } catch { return ""; } }).join("\n");
+  const pie = `<div class="lectura-pie">${alLibro ? `<button class="b grande" id="lpLibro">✅ Me gusta: al libro</button>` : `<span>✅ Esta parte ya está en el libro</span>`}<button class="b b2" id="lpRehacer">↺ Rehacer esta parte</button><button class="link" id="lpCerrar">Cerrar</button></div>`;
+  const doc = `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(pieza)} · ${esc(l.titulo)}</title><style>${css}</style></head><body class="ventana-lectura"><p class="lectura-cab"><b>${esc(l.titulo)}</b> · ${esc(pieza)}</p><div class="lector-cuerpo">${cuerpo}</div>${pie}</body></html>`;
+  const w = window.open("", "_blank");
+  const conectar = (d, cerrarV) => {
+    const b1 = d.getElementById("lpLibro"); if (b1) b1.onclick = () => { cerrarV(); alLibro(); };
+    d.getElementById("lpRehacer").onclick = () => { cerrarV(); rehacer(); };
+    d.getElementById("lpCerrar").onclick = cerrarV;
+  };
+  if (w) { w.document.open(); w.document.write(doc); w.document.close(); conectar(w.document, () => { w.close(); window.focus(); }); return; }
+  // Si el navegador bloquea la ventana, se abre encima de la app
+  const m = $("#lector");
+  m.innerHTML = `<header><b>${esc(pieza)}</b><span>${esc(l.titulo)}</span><span></span></header><div class="lector-cuerpo">${cuerpo}</div>${pie}`;
+  m.classList.add("abierto", "sobre-modal"); document.body.style.overflow = "hidden";
+  conectar(document, () => { m.classList.remove("abierto", "sobre-modal"); m.innerHTML = ""; document.body.style.overflow = ""; });
 }
 
 // ---------- título automático a partir de la idea ----------
@@ -2219,34 +2245,37 @@ function abrirPieza(l0, pieza) {
     const esImgP = x => /^Prompts de imágenes/.test(x);
     const proxima = esImgP(pieza) ? "" : ((siguientePieza(l, pieza) || {}).pieza || "");
     const ec = estadoClaro(l, pieza);
+    const opc = tx && /^Dedicatoria/.test(pieza) ? opcionesDe(tx.contenido) : [];
+    // Modo de la pantalla: escribir (copiar encargo + cuadro en blanco), elegir (varias opciones), leer (se lee en una ventana aparte)
+    const modo = m.dataset.rehacer === "1" || !tx ? "escribir" : opc.length > 1 ? "elegir" : ec.k === "arreglar" ? "escribir" : "leer";
+    const rehaciendo = m.dataset.rehacer === "1" && tx;
+    const pasosTxt = `1) «${ec.k === "arreglar" && !rehaciendo ? "Copiar encargo para arreglarla" : "Copiar encargo"}» → 2) pégalo en el hilo del libro en Claude → 3) copia su respuesta y pégala en el cuadro en blanco → 4) «✅ Al libro».`;
+    const banner = modo === "elegir" ? ["arreglar", "🔧", "Elige una de las opciones", `Hay ${opc.length} opciones guardadas. Pulsa «Quedarme con esta» en la que prefieras: se guarda solo esa y pasa al libro.`]
+      : modo === "escribir" ? (rehaciendo ? ["pendiente", "↺", "Rehaciendo esta parte", "Empiezas de nuevo: " + pasosTxt + " Lo que pegues sustituirá a la versión actual. Si te arrepientes, pulsa «Cancelar»."]
+        : ec.k === "arreglar" ? ["arreglar", "🔧", "Hay que arreglarla", `Fallos: ${ec.av.join(" · ")}. ` + pasosTxt + " El encargo ya le dice a Claude qué corregir."]
+        : ["pendiente", "⏳", "Pendiente de escribir", pasosTxt])
+      : ec.k === "libro" ? ["libro", "✅", "Terminada: ya está en el libro", "No tienes que hacer nada. Puedes leerla con «📖 Leer». Si has cambiado de idea, pulsa el pequeño «↺ Rehacer»."]
+      : ["leer", "👀", "Está escrita y sin fallos: solo tienes que leerla", "1) Pulsa «📖 Leer»: se abre en una ventana aparte → 2) si te gusta, pulsa «✅ Al libro». Si no, «↺ Rehacer»."];
     const gp = guiaActiva(l) ? guiaActual(l) : null, pasoG = gp && gp.auto >= 0 ? gp.pasos[gp.auto] : null;
     m.innerHTML = `<div class="modal-caja pieza-editor"><button class="cerrar" aria-label="Cerrar">×</button>
       <p class="eyebrow">${esc(l.titulo)}</p>
-      <div class="pe-situacion ${ec.k}"><span class="pe-sit-ico">${ec.ico}</span><div><b>${ec.k === "libro" ? "✅ Terminada: ya está en el libro" : ec.k === "arreglar" ? "🔧 Hay que arreglarla" : ec.k === "leer" ? "👀 Está bien escrita: solo tienes que leerla" : "⏳ Está pendiente de escribir"}</b>
-        <p>${ec.k === "pendiente" ? "1) Pulsa «Copiar encargo» → 2) pégalo en el hilo de este libro en Claude → 3) copia el texto que te dé, pégalo en el cuadro de la derecha → 4) pulsa «✅ Dar por buena: al libro»."
-          : ec.k === "arreglar" ? (/^Dedicatoria/.test(pieza) && opcionesDe(tx ? tx.contenido : "").length > 1 ? "Tiene varias opciones: en el recuadro amarillo pulsa «Quedarme con esta» en la que prefieras y luego «✅ Al libro»." : /^Página de copyright/.test(pieza) ? "Borra en el texto las líneas con [corchetes] (o rellénalas) y pulsa «✅ Al libro»." : `Fallos: ${ec.av.join(" · ")}. 1) Pulsa «Copiar encargo para arreglarla» (ya lleva estos fallos) → 2) pégalo en el hilo del libro en Claude → 3) pega aquí su respuesta, sustituyendo el texto → 4) «✅ Al libro».`)
-          : ec.k === "leer" ? "La app no ve ningún fallo. Léela abajo: si te gusta, pulsa «✅ Al libro». Si quieres cambiar algo, puedes editarla aquí mismo." 
-          : "Si quieres modificarla: cambia el texto aquí, o copia el encargo y pide a Claude una versión nueva, pégala y pulsa «Guardar cambios». Si no, pasa a la siguiente."}${proxima ? ` Después irás a «${esc(proxima)}».` : ""}</p></div></div>
+      <div class="pe-situacion ${banner[0]}"><span class="pe-sit-ico">${banner[1]}</span><div><b>${esc(banner[2])}</b><p>${esc(banner[3])}${proxima && modo !== "escribir" ? ` Después irás a «${esc(proxima)}».` : ""}</p></div></div>
       <div class="pe-cab"><h2>${esc(pieza)}</h2>
-        <div class="pe-estado"><span class="el-chip ${ec.k}">${ec.ico} ${esc(ec.txt)}</span>${ec.k === "libro" ? ` <button class="link" data-st="en curso" title="La saca del libro hasta que la vuelvas a dar por buena">Sacar del libro</button>` : ""}</div></div>
-      <div class="pe-pasos${tx ? " con-texto" : ""}">
-        <section class="pe-encargo">${tx ? `<details class="pe-rehacer"${m.dataset.rehacer || ec.k === "arreglar" ? " open" : ""}><summary><b>${ec.k === "arreglar" ? "🔧 Arreglarla con Claude" : "¿Quieres rehacerla o cambiarla con Claude?"}</b> <span class="muted">· ${ec.k === "arreglar" ? "el encargo ya le dice a Claude qué fallos corregir" : "opcional, solo si no te vale el texto"}</span></summary>` : `<p class="paso"><b>1</b> Copia el encargo y pégalo en Claude ${donde("claude")}</p>`}
-          <p class="pe-ayuda">${tx ? "Escribe abajo qué quieres cambiar, copia el encargo y pégalo en el hilo del libro en Claude. Luego pega su nueva versión en el texto de la pieza." : "Cópialo y pégalo en el hilo de este libro en Claude. Si quieres cambios, pídeselos allí."}</p>
-          <label>Indicaciones tuyas para esta pieza (opcional)<textarea id="peNotas" placeholder="Por ejemplo: que incluya un caso práctico de un campamento de verano">${esc(m.dataset.notas || "")}</textarea></label>
-          <p class="pe-botones"><button class="b" id="peCopiar">${ico("copiar")}${ec.k === "arreglar" ? "Copiar encargo para arreglarla" : "Copiar encargo"}</button><a class="b b2" href="https://claude.ai/new" target="_blank" rel="noopener">Abrir Claude</a></p>
+        <div class="pe-estado"><span class="el-chip ${ec.k}">${ec.ico} ${esc(ec.txt)}</span>${tx && !rehaciendo ? ` <button class="link pe-rehacer-btn" id="peRehacer" title="Empezar de nuevo esta parte: encargo para Claude y cuadro en blanco">↺ Rehacer</button>` : rehaciendo ? ` <button class="link" id="peCancelar">Cancelar</button>` : ""}</div></div>
+      <div class="pe-pasos solo">
+        ${modo === "escribir" ? `<section class="pe-escribir">
+          <p class="paso"><b>1</b> ${ec.k === "arreglar" && !rehaciendo ? "Copia el encargo para arreglarla" : "Copia el encargo"} y pégalo en el hilo del libro en Claude ${donde("claude")}</p>
+          <label>Indicaciones tuyas para Claude (opcional)<textarea id="peNotas" rows="2" placeholder="Por ejemplo: que incluya un caso práctico de un campamento de verano">${esc(m.dataset.notas || "")}</textarea></label>
+          <p class="pe-botones"><button class="b" id="peCopiar">${ico("copiar")}${ec.k === "arreglar" && !rehaciendo ? "Copiar encargo para arreglarla" : "Copiar encargo"}</button><a class="b b2" href="https://claude.ai/new" target="_blank" rel="noopener">Abrir Claude</a></p>
           <details><summary>Ver el encargo completo</summary><pre id="pePrompt"></pre></details>
-        ${tx ? "</details>" : ""}</section>
-        <section class="pe-textosec">${tx ? `<p class="paso pe-que">${/^Dedicatoria/.test(pieza) && opcionesDe(tx.contenido).length > 1
-            ? `<b>1</b> Elige una opción con «Quedarme con esta» &nbsp; <b>2</b> Pulsa «${proxima ? "✅ Al libro y siguiente →" : "✅ Dar por buena: al libro"}» abajo`
-            : ec.k === "libro" ? `Está en el libro. Puedes leerla o cambiarla aquí y pulsar «Guardar cambios».`
-            : ec.k === "arreglar" ? `🔧 Primero arréglala (recuadro morado) y pega aquí la versión nueva; luego «✅ Al libro»`
-            : `<b>1</b> Lee el texto &nbsp; <b>2</b> Si te gusta, pulsa «${proxima ? "✅ Al libro y siguiente →" : "✅ Dar por buena: al libro"}» abajo`}</p>` : ""}
-          <p class="paso">${tx ? "" : "<b>2</b> "}Texto de la pieza ${donde("app")} ${tx ? `<span class="muted">· guardado el ${esc((tx.fecha || "").slice(0, 10))}</span>` : `<span class="muted">· pega aquí lo que te dé Claude y pulsa «✅ Al libro»</span>`}</p>
-          <div id="peAvisos"></div>
+          <p class="paso"><b>2</b> Pega aquí la respuesta de Claude ${donde("app")}</p>
           <p class="pe-pega-aqui" id="pePegaAqui" hidden>⬇ Cuando Claude te responda, copia su texto y <b>pégalo aquí</b>. Luego pulsa «✅ Al libro».</p>
-          <textarea id="peTexto" class="pe-texto" placeholder="⬇ PEGA AQUÍ el texto que te devuelva Claude. Esto es lo que se guarda en el libro.">${esc(tx ? tx.contenido : "")}</textarea>
-          <p class="muted" id="peCuenta">${tx ? palabras(tx.contenido) + " palabras" : "Aún no hay texto"}</p>
-        </section>
+          <textarea id="peTexto" class="pe-texto" placeholder="⬇ PEGA AQUÍ el texto que te devuelva Claude"></textarea>
+          <p class="muted" id="peCuenta">${tx ? "Lo que pegues sustituirá a la versión actual." : "Aún no hay texto."}${tx ? ` <button class="link" id="peLeer">📖 Ver la versión actual</button>` : ""}</p>
+          <div id="peAvisos"></div>
+          <p class="paso"><b>3</b> Pulsa «✅ Al libro» abajo</p>
+        </section>` : modo === "elegir" ? `<section class="pe-elegir"><div class="pe-opciones">${opc.map((o, k) => `<div class="pe-op"><b>${esc(o.titulo)}</b><p>${esc(o.texto)}</p><button class="b peq" data-elegir="${k}">Quedarme con esta</button></div>`).join("")}</div></section>`
+        : `<section class="pe-leer"><button class="b grande" id="peLeer">📖 Leer «${esc(pieza)}»</button><span class="muted">${palabras(tx.contenido)} palabras · guardada el ${esc(fechaCorta(tx.fecha))} · se abre en una ventana aparte</span></section>`}
         <section class="pe-imagen"><p class="paso">Ilustración de la pieza <span class="muted">· opcional</span></p>
           <div class="pe-img-fila">${imagenPieza(l, pieza) ? `<img src="${esc(imagenPieza(l, pieza))}" alt="">` : `<div class="pe-img-vacia">${ico("imagenes")}</div>`}
             <div><p class="muted">${pieza === "Portada" ? "La imagen de la portada del libro." : "Sale al principio de esta pieza en «Ver el libro»."} Se guarda una copia reducida para verla en la app; el original en alta resolución consérvalo para la imprenta.</p>
@@ -2259,24 +2288,30 @@ function abrirPieza(l0, pieza) {
       </div>
       <div class="pe-pie">
         <span>${ant ? `<button class="link" data-ir-pz="${esc(ant)}">${ico("volver")}${esc(ant)}</button>` : ""}</span>
-        <span class="pe-acciones">${tx ? "" : `<button class="link" id="peQuitar" title="Quitar esta pieza de este libro">Quitar pieza</button>`}${ec.k === "libro"
-          ? `<button class="b${proxima ? " b2" : " grande"}" id="peGuardar">Guardar cambios</button>${proxima ? `<button class="b grande" id="peIrSig">Siguiente: «${esc(proxima)}» →</button>` : ""}`
-          : `<button class="b b2" id="peGuardar" title="Guarda el texto sin darlo por bueno todavía">Guardar borrador</button>${proxima ? `<button class="b b2" id="peHecha">✅ Dar por buena: al libro</button><button class="b grande" id="peHechaSig" title="La guarda en el libro y abre «${esc(proxima)}»">✅ Al libro y siguiente →</button>` : `<button class="b grande" id="peHecha">✅ Dar por buena: al libro</button>`}`}</span>
+        <span class="pe-acciones">${tx ? "" : `<button class="link" id="peQuitar" title="Quitar esta pieza de este libro">Quitar pieza</button>`}${modo === "escribir"
+          ? `<button class="b b2" id="peGuardar" title="Guarda lo pegado sin pasarlo al libro todavía">Guardar borrador</button>${proxima ? `<button class="b b2" id="peHecha">✅ Al libro</button><button class="b grande" id="peHechaSig">✅ Al libro y siguiente →</button>` : `<button class="b grande" id="peHecha">✅ Al libro</button>`}`
+          : modo === "leer" && ec.k !== "libro" ? `${proxima ? `<button class="b b2" id="peHecha">✅ Al libro</button><button class="b grande" id="peHechaSig">✅ Al libro y siguiente →</button>` : `<button class="b grande" id="peHecha">✅ Al libro</button>`}`
+          : proxima ? `<button class="b grande" id="peIrSig">Siguiente: «${esc(proxima)}» →</button>` : ""}</span>
         <span>${sig ? `<button class="link" data-ir-pz="${esc(sig)}">${esc(sig)} →</button>` : ""}</span>
       </div></div>`;
-    const prompt = () => promptPieza(l, pieza) + ($("#peNotas").value.trim() ? "\n\nINDICACIONES DEL AUTOR PARA ESTA PIEZA: " + $("#peNotas").value.trim() : "");
-    $("#pePrompt").textContent = prompt();
-    $("#peNotas").oninput = () => { m.dataset.notas = $("#peNotas").value; $("#pePrompt").textContent = prompt(); };
-    const avisos = () => { const v = $("#peTexto").value, av = revisarPieza(l, pieza, v), op = /^Dedicatoria/.test(pieza) ? opcionesDe(v) : [];
+    const notas = () => $("#peNotas") ? $("#peNotas").value.trim() : "";
+    const prompt = () => (rehaciendo ? promptPieza(l, pieza) + "\n\nEL AUTOR QUIERE REHACER ESTA PIEZA: escribe una versión nueva." : promptPieza(l, pieza)) + (notas() ? "\n\nINDICACIONES DEL AUTOR PARA ESTA PIEZA: " + notas() : "");
+    if ($("#pePrompt")) { $("#pePrompt").textContent = prompt(); $("#peNotas").oninput = () => { m.dataset.notas = $("#peNotas").value; $("#pePrompt").textContent = prompt(); }; }
+    const otraPieza = x => { m.dataset.notas = ""; m.dataset.rehacer = ""; pieza = x; pintar(); m.querySelector(".modal-caja").scrollTop = 0; };
+    const pr = $("#peRehacer"); if (pr) pr.onclick = () => { m.dataset.rehacer = "1"; pintar(); };
+    const pc = $("#peCancelar"); if (pc) pc.onclick = () => { m.dataset.rehacer = ""; pintar(); };
+    const pl = $("#peLeer"); if (pl) pl.onclick = () => leerPiezaAparte(l, pieza, modo === "leer" && ec.k !== "libro" ? async () => { await ponEstado("hecho"); toast(`✅ «${pieza}» ya está en el libro`); proxima ? otraPieza(proxima) : cerrar(); } : null, () => { m.dataset.rehacer = "1"; pintar(); });
+    m.querySelectorAll("[data-elegir]").forEach(b => b.onclick = async () => { const o = opc[b.dataset.elegir];
+      await guardar("textos", { ...tx, contenido: o.texto, fecha: new Date().toISOString() }, true); await ponEstado("hecho"); toast(`✅ Guardada «${o.titulo}» en el libro`); proxima ? otraPieza(proxima) : cerrar(); });
+    const avisos = () => { if (!$("#peTexto")) return; const v = $("#peTexto").value, av = revisarPieza(l, pieza, v), op = /^Dedicatoria/.test(pieza) ? opcionesDe(v) : [];
       $("#peAvisos").innerHTML = av.length ? `<div class="pe-avisos">⚠️ <b>Revisa antes de maquetar:</b><ul>${av.map(x => `<li>${esc(x)}</li>`).join("")}</ul>${op.length > 1 ? `<div class="pe-opciones">${op.map((o, k) => `<div class="pe-op"><b>${esc(o.titulo)}</b><p>${esc(o.texto.slice(0, 260))}${o.texto.length > 260 ? "…" : ""}</p><button class="b peq" data-op="${k}">Quedarme con esta</button></div>`).join("")}</div>` : ""}</div>` : "";
       $("#peAvisos").querySelectorAll("[data-op]").forEach(b => b.onclick = () => { $("#peTexto").value = op[b.dataset.op].texto; $("#peTexto").oninput(); toast("Opción elegida: pulsa «Guardar» para quedarte solo con ella"); }); };
-    $("#peTexto").oninput = () => { $("#peCuenta").textContent = palabras($("#peTexto").value) + " palabras"; avisos(); };
-    avisos();
+    if ($("#peTexto")) { $("#peTexto").oninput = () => { const v = $("#peTexto").value; if (v.trim()) $("#peCuenta").textContent = palabras(v) + " palabras pegadas"; avisos(); }; avisos(); }
     $("#peSubirImg").onclick = () => $("#peFileImg").click();
     $("#peFileImg").onchange = async e => { const f = e.target.files[0]; if (!f) return; toast("Preparando imagen…");
       try { await guardarTexto(); await subirImagenPieza(actual(), pieza, f); toast("Imagen guardada"); pintar(); } catch { toast("No he podido leer esa imagen"); } };
     const qi = $("#peQuitarImg"); if (qi) qi.onclick = async () => { await guardarTexto(); await quitarImagenPieza(actual(), pieza); pintar(); };
-    $("#peCopiar").onclick = () => { navigator.clipboard.writeText(prompt()); toast("Encargo copiado. Pégalo en el hilo del libro en Claude y, cuando te responda, pega su texto en el cuadro marcado");
+    if ($("#peCopiar")) $("#peCopiar").onclick = () => { navigator.clipboard.writeText(prompt()); toast("Encargo copiado. Pégalo en el hilo del libro en Claude y, cuando te responda, pega su texto en el cuadro marcado");
       const ta = $("#peTexto"), aviso = $("#pePegaAqui"); ta.classList.add("pega-aqui"); if (aviso) aviso.hidden = false; ta.scrollIntoView({ behavior: "smooth", block: "center" }); };
     const actual = () => DB.libros.find(x => x.id === l.id) || l;
     const ponEstado = async est => { const la = actual(), st = { ...leerPiezas(la), [pieza]: est }; await guardar("libros", { ...la, piezas_estado: JSON.stringify(st) }); };
@@ -2286,12 +2321,12 @@ function abrirPieza(l0, pieza) {
       if (nt !== la.titulo || nl !== (la.lema || "")) await guardar("libros", { ...la, titulo: nt, lema: nl, titulo_auto: "" });
     };
     m.querySelectorAll("[data-st]").forEach(b => b.onclick = async () => { await ponEstado(b.dataset.st); pintar(); });
+    // El cuadro está en blanco: solo se guarda si se ha pegado algo (nunca borra la versión actual)
     const guardarTexto = async () => {
       await guardarTitulo();
-      const v = $("#peTexto").value.trim();
-      if (v !== (tx ? tx.contenido : "")) {
-        if (!v && tx) { DB.textos = DB.textos.filter(t => t.id !== tx.id); guardarLocal(); if (API) try { await api({ action: "delete", tabla: "textos", id: tx.id }); } catch {} }
-        else if (v) await guardar("textos", { ...(tx || { id: uid("t"), libro: l.id, saga: l.saga || "", nino: "", tipo: pieza, clase: "texto", titulo: `${pieza} · ${actual().titulo}` }), contenido: v, fecha: new Date().toISOString() });
+      const v = $("#peTexto") ? $("#peTexto").value.trim() : "";
+      if (v && v !== (tx ? tx.contenido : "")) {
+        await guardar("textos", { ...(tx || { id: uid("t"), libro: l.id, saga: l.saga || "", nino: "", tipo: pieza, clase: "texto", titulo: `${pieza} · ${actual().titulo}` }), contenido: v, fecha: new Date().toISOString() });
       }
       return v;
     };
@@ -2299,7 +2334,7 @@ function abrirPieza(l0, pieza) {
       const la = actual(), st = leerPiezas(la); const extra = (st._extra || []).filter(x => x !== pieza);
       const ocultas = extra.length !== (st._extra || []).length ? (st._ocultas || []) : [...(st._ocultas || []), pieza];
       await guardar("libros", { ...la, piezas_estado: JSON.stringify({ ...st, _extra: extra, _ocultas: ocultas }) }); cerrar(); };
-    $("#peGuardar").onclick = async () => { const v = await guardarTexto(); if (v && p.de(pieza) === "pendiente") await ponEstado("en curso"); toast("Guardado"); pintar(); };
+    if ($("#peGuardar")) $("#peGuardar").onclick = async () => { const v = await guardarTexto(); if (v && p.de(pieza) === "pendiente") await ponEstado("en curso"); toast("Guardado"); pintar(); };
     const ph = $("#peHecha"); if (ph) ph.onclick = async () => { if (!$("#peTexto").value.trim() && pieza !== "Portada") return toast("Pega primero el texto de la pieza"); await guardarTexto(); await ponEstado("hecho"); toast(`✅ «${pieza}» ya está en el libro`); cerrar(); };
     const pis = $("#peIrSig"); if (pis) pis.onclick = async () => { await guardarTexto(); m.dataset.notas = ""; pieza = proxima; pintar(); m.querySelector(".modal-caja").scrollTop = 0; };
     const hs = $("#peHechaSig"); if (hs) hs.onclick = async () => { if (!$("#peTexto").value.trim() && pieza !== "Portada") return toast("Pega primero el texto de la pieza"); await guardarTexto(); await ponEstado("hecho"); toast(`✅ «${pieza}» en el libro. Seguimos con «${proxima}»`); m.dataset.notas = ""; pieza = proxima; pintar(); m.querySelector(".modal-caja").scrollTop = 0; };
