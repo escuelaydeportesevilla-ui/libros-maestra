@@ -1981,7 +1981,7 @@ async function instalar() { if (!INSTALAR) return; INSTALAR.prompt(); await INST
 if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 
 // ---------- actualizaciones: nueva versión de la app y datos frescos de la Sheet ----------
-const APP_V = "58"; // súbelo junto con version.json en cada publicación
+const APP_V = "59"; // súbelo junto con version.json en cada publicación
 // El número de versión se ve en la pantalla de entrada y bajo el nombre de la app en el menú
 [["#loginVersion", "Versión " + APP_V], ["#appVersion", "v" + APP_V]].forEach(([q, t]) => { const e = document.querySelector(q); if (e) e.textContent = t; });
 async function comprobarVersion() {
@@ -2225,7 +2225,8 @@ function abrirPieza(l0, pieza) {
             : `<b>1</b> Lee el texto &nbsp; <b>2</b> Si está bien, pulsa «${proxima ? "✅ Al libro y siguiente →" : "✅ Dar por buena: al libro"}» abajo`}</p>` : ""}
           <p class="paso">${tx ? "" : "<b>2</b> "}Texto de la pieza ${donde("app")} ${tx ? `<span class="muted">· guardado el ${esc((tx.fecha || "").slice(0, 10))}</span>` : `<span class="muted">· pega aquí lo que te dé Claude y pulsa «✅ Al libro»</span>`}</p>
           <div id="peAvisos"></div>
-          <textarea id="peTexto" class="pe-texto" placeholder="Pega aquí la versión final que te dé Claude. Esto es lo que se guarda en el libro.">${esc(tx ? tx.contenido : "")}</textarea>
+          <p class="pe-pega-aqui" id="pePegaAqui" hidden>⬇ Cuando Claude te responda, copia su texto y <b>pégalo aquí</b>. Luego pulsa «✅ Al libro».</p>
+          <textarea id="peTexto" class="pe-texto" placeholder="⬇ PEGA AQUÍ el texto que te devuelva Claude. Esto es lo que se guarda en el libro.">${esc(tx ? tx.contenido : "")}</textarea>
           <p class="muted" id="peCuenta">${tx ? palabras(tx.contenido) + " palabras" : "Aún no hay texto"}</p>
         </section>
         <section class="pe-imagen"><p class="paso">Ilustración de la pieza <span class="muted">· opcional</span></p>
@@ -2257,7 +2258,8 @@ function abrirPieza(l0, pieza) {
     $("#peFileImg").onchange = async e => { const f = e.target.files[0]; if (!f) return; toast("Preparando imagen…");
       try { await guardarTexto(); await subirImagenPieza(actual(), pieza, f); toast("Imagen guardada"); pintar(); } catch { toast("No he podido leer esa imagen"); } };
     const qi = $("#peQuitarImg"); if (qi) qi.onclick = async () => { await guardarTexto(); await quitarImagenPieza(actual(), pieza); pintar(); };
-    $("#peCopiar").onclick = () => { navigator.clipboard.writeText(prompt()); toast("Encargo copiado: pégalo en Claude"); };
+    $("#peCopiar").onclick = () => { navigator.clipboard.writeText(prompt()); toast("Encargo copiado. Pégalo en el hilo del libro en Claude y, cuando te responda, pega su texto en el cuadro marcado");
+      const ta = $("#peTexto"), aviso = $("#pePegaAqui"); ta.classList.add("pega-aqui"); if (aviso) aviso.hidden = false; ta.scrollIntoView({ behavior: "smooth", block: "center" }); };
     const actual = () => DB.libros.find(x => x.id === l.id) || l;
     const ponEstado = async est => { const la = actual(), st = { ...leerPiezas(la), [pieza]: est }; await guardar("libros", { ...la, piezas_estado: JSON.stringify(st) }); };
     const guardarTitulo = async () => {
