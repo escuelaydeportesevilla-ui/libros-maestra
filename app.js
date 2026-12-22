@@ -1249,7 +1249,7 @@ ${premisasDe(l).map(p => "- " + p).join("\n")}${l.criterio ? `\n\nCRITERIO PROPI
 }
 const esTecnico = l => !["cuento", "juvenil"].includes(l.tipo);
 // Cierre «🛠️ En la práctica» + «📌 Para llevar»: solo en las guías prácticas para profesionales (los manuales de formación tienen su propia estructura: autoevaluación, etc.)
-const conCierrePractico = l => l.tipo === "profesional" || /🛠️ En la práctica/.test(l.criterio || "");
+const conCierrePractico = l => l.tipo === "profesional" || /En la pr[aá]ctica/i.test(l.criterio || "");
 // Revisión automática de una pieza: avisos que salen en la ficha y en el editor
 function revisarPieza(l, pieza, texto) {
   const t = String(texto || ""), av = [];
@@ -1983,7 +1983,7 @@ async function instalar() { if (!INSTALAR) return; INSTALAR.prompt(); await INST
 if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 
 // ---------- actualizaciones: nueva versión de la app y datos frescos de la Sheet ----------
-const APP_V = "60"; // súbelo junto con version.json en cada publicación
+const APP_V = "61"; // súbelo junto con version.json en cada publicación
 // El número de versión se ve en la pantalla de entrada y bajo el nombre de la app en el menú
 [["#loginVersion", "Versión " + APP_V], ["#appVersion", "v" + APP_V]].forEach(([q, t]) => { const e = document.querySelector(q); if (e) e.textContent = t; });
 async function comprobarVersion() {

@@ -179,5 +179,7 @@ window.PREMISAS = {
 };
 window.premisasDe = function (libro) {
   const fic = ["cuento", "juvenil"].includes(libro.tipo);
-  return [...PREMISAS.todos, ...(fic ? PREMISAS.ficcion : PREMISAS.tecnico)];
+  // El cierre «En la práctica» + «Para llevar» es de las guías para profesionales, o de un libro que lo pida en su criterio propio
+  const cierre = libro.tipo === "profesional" || /En la pr[aá]ctica/i.test(libro.criterio || "");
+  return [...PREMISAS.todos, ...(fic ? PREMISAS.ficcion : PREMISAS.tecnico.filter(x => cierre || !/^Cierre de capítulo/.test(x)))];
 };
