@@ -2002,7 +2002,7 @@ async function instalar() { if (!INSTALAR) return; INSTALAR.prompt(); await INST
 if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 
 // ---------- actualizaciones: nueva versión de la app y datos frescos de la Sheet ----------
-const APP_V = "66"; // súbelo junto con version.json en cada publicación
+const APP_V = "67"; // súbelo junto con version.json en cada publicación
 // El número de versión se ve en la pantalla de entrada y bajo el nombre de la app en el menú
 [["#loginVersion", "Versión " + APP_V], ["#appVersion", "v" + APP_V]].forEach(([q, t]) => { const e = document.querySelector(q); if (e) e.textContent = t; });
 async function comprobarVersion() {
@@ -2267,6 +2267,7 @@ function abrirRevisionFinal(l0) {
       ${r && !r.ok ? `<section class="vt-paso"><p class="paso"><b>1</b> Arregla los fallos con Claude ${donde("claude")}</p><ol class="rf-fallos">${r.fallos.map(x => `<li>${esc(x)}</li>`).join("")}</ol>${r.resumen ? `<p class="nota">${esc(r.resumen)}</p>` : ""}
         <p class="pe-botones"><button class="b" id="rfCorregir">${ico("copiar")}Copiar encargo de corrección</button><a class="b b2" href="https://claude.ai/new" target="_blank" rel="noopener">Abrir Claude</a></p>
         <p class="paso"><b>2</b> Pega los textos corregidos y guarda el PDF nuevo ${donde("app")}</p>
+        <p class="muted">Si Claude te dice que ya los ha guardado él en la app (textos y enlace del PDF), no pegues nada: recarga la app y la revisión se pondrá sola en «hay que revisarlo otra vez».</p>
         <p class="pe-botones"><button class="b b2" id="rfTextos">Pegar textos corregidos</button><button class="b b2" id="rfPdf">Guardar enlace del PDF nuevo</button></p></section>` : ""}
       ${r && r.ok ? `<section class="vt-paso"><ul class="rf-ok"><li>✅ Sin fallos de ortografía, gramática, formato, espacios, colores ni estilos.</li>${r.resumen ? `<li>${esc(r.resumen)}</li>` : ""}</ul>
         <p class="pe-botones">${["Terminado", "A la venta"].includes(lb.estado) ? "" : `<button class="b grande" id="rfTerminar">✅ Darlo por terminado</button>`}<button class="b b2" id="rfVenta">🛒 Ficha de venta</button></p></section>` : ""}
