@@ -1222,7 +1222,7 @@ Entrega una versión final lista para maquetar y una alternativa más corta (60-
   [/^Preguntas para pensar/, () => "Escribe 8 «Preguntas para pensar» sobre el libro. Cada una con una nota del personaje sabio, adaptada a la edad, que no da la respuesta sino otra forma de verlo."],
   [/^Actividades en familia/, () => "Propón 8 actividades sencillas para hacer en familia, relacionadas con el deporte, el juego o el tiempo libre, con material, duración y qué se trabaja."],
   [/^Perfil profesional/, () => "Redacta la página «Sobre el autor» (120-180 palabras) a partir de su perfil, en tercera persona, cercana y profesional."],
-  [/^(Capítulo|Módulo|Unidad) \d+/, (l, t) => esTecnico(l) ? `Escribe esta pieza completa siguiendo el criterio editorial del tipo de libro, con título propio («## Capítulo N. Título»).
+  [/^(Capítulo|Módulo|Unidad) \d+/, (l, t) => conCierrePractico(l) ? `Escribe esta pieza completa siguiendo el criterio editorial del tipo de libro, con título propio («## Capítulo N. Título»).
 ESTRUCTURA OBLIGATORIA DEL CIERRE, siempre y en este orden:
 1. «**🛠️ En la práctica**»: una tarea, ficha, juego o pauta para aplicarlo mañana. Nunca falta.
 2. «**📌 Para llevar**»: 3-5 ideas clave en lista. Es LO ÚLTIMO del capítulo: después no va nada más.
@@ -1248,11 +1248,13 @@ NUESTRA FORMA DE ESCRIBIR (vale para todos los libros):
 ${premisasDe(l).map(p => "- " + p).join("\n")}${l.criterio ? `\n\nCRITERIO PROPIO DE ESTE LIBRO (manda sobre el anterior si chocan):\n${l.criterio}` : ""}`;
 }
 const esTecnico = l => !["cuento", "juvenil"].includes(l.tipo);
+// Cierre «🛠️ En la práctica» + «📌 Para llevar»: solo en las guías prácticas para profesionales (los manuales de formación tienen su propia estructura: autoevaluación, etc.)
+const conCierrePractico = l => l.tipo === "profesional" || /🛠️ En la práctica/.test(l.criterio || "");
 // Revisión automática de una pieza: avisos que salen en la ficha y en el editor
 function revisarPieza(l, pieza, texto) {
   const t = String(texto || ""), av = [];
   if (!t.trim()) return av;
-  if (/^(Capítulo|Módulo|Unidad) \d+$/.test(pieza) && esTecnico(l) && palabras(t) > 300) {
+  if (/^(Capítulo|Módulo|Unidad) \d+$/.test(pieza) && conCierrePractico(l) && palabras(t) > 300) {
     const prac = t.search(/^\s*(\*\*|#+\s*)?🛠/mu), llevar = t.search(/^\s*(\*\*|#+\s*)?📌/mu);
     if (prac < 0) av.push("Falta «🛠️ En la práctica»");
     if (llevar < 0) av.push("Falta «📌 Para llevar»");
@@ -1981,7 +1983,7 @@ async function instalar() { if (!INSTALAR) return; INSTALAR.prompt(); await INST
 if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 
 // ---------- actualizaciones: nueva versión de la app y datos frescos de la Sheet ----------
-const APP_V = "59"; // súbelo junto con version.json en cada publicación
+const APP_V = "60"; // súbelo junto con version.json en cada publicación
 // El número de versión se ve en la pantalla de entrada y bajo el nombre de la app en el menú
 [["#loginVersion", "Versión " + APP_V], ["#appVersion", "v" + APP_V]].forEach(([q, t]) => { const e = document.querySelector(q); if (e) e.textContent = t; });
 async function comprobarVersion() {
