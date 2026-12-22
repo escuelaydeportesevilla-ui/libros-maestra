@@ -2002,7 +2002,7 @@ async function instalar() { if (!INSTALAR) return; INSTALAR.prompt(); await INST
 if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 
 // ---------- actualizaciones: nueva versión de la app y datos frescos de la Sheet ----------
-const APP_V = "70"; // súbelo junto con version.json en cada publicación
+const APP_V = "71"; // súbelo junto con version.json en cada publicación
 // El número de versión se ve en la pantalla de entrada y bajo el nombre de la app en el menú
 [["#loginVersion", "Versión " + APP_V], ["#appVersion", "v" + APP_V]].forEach(([q, t]) => { const e = document.querySelector(q); if (e) e.textContent = t; });
 async function comprobarVersion() {
@@ -2351,7 +2351,7 @@ una por línea, 3 líneas${INFANTIL(l) ? "\n=== EDAD ===\nDe X a Y años" : ""}
 Tapa blanda: XX,XX € · Kindle: X,XX € · por qué`;
 }
 function leerRespuestaVenta(t) {
-  const r = {}, partes = String(t || "").split(/^\s*={3,}\s*(.+?)\s*={3,}\s*$/m);
+  const r = {}, partes = String(t || "").replace(/^\s*```\w*\s*$/gm, "").split(/^\s*={3,}\s*(.+?)\s*={3,}\s*$/m);
   for (let i = 1; i < partes.length; i += 2) {
     const k = partes[i].normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(), v = partes[i + 1].trim();
     const lineas = v.split("\n").map(x => x.replace(/^\s*(?:[-*•]|\d+[.)])\s*/, "").replace(/^["«]|["»]$/g, "").trim()).filter(Boolean);
@@ -2417,7 +2417,12 @@ function abrirVenta(l0) {
     m.querySelectorAll("[data-copiar]").forEach(b => b.onclick = () => { leerForm(); const [k, i] = b.dataset.copiar.split(":"), v = i !== undefined ? c[k][+i] : c[k];
       if (!v) return toast("Ese campo está vacío"); navigator.clipboard.writeText(v); toast("Copiado: pégalo en KDP"); });
     $("#vtEncargo").onclick = () => { navigator.clipboard.writeText(encargoVenta(l())); $("#vtPegar").classList.add("pega-aqui"); $("#vtPegar").focus(); toast("Encargo copiado: pégalo en el hilo de este libro en Claude"); };
-    $("#vtRepartir").onclick = async () => { const r = leerRespuestaVenta($("#vtPegar").value); if (!Object.keys(r).length) return toast("No encuentro los bloques === … ===: pega la respuesta completa de Claude");
+    $("#vtRepartir").onclick = async () => { const pegado = $("#vtPegar").value, r = leerRespuestaVenta(pegado);
+      if (!Object.keys(r).length) { const pz = (pegado.match(/={3,}\s*PIEZA:\s*([^=\n]+?)\s*={3,}/i) || [])[1];
+        const aviso = !pegado.trim() ? "El cuadro está vacío: pega primero la respuesta de Claude."
+          : pz ? `Lo que has pegado es el texto de la pieza «${pz}», no la ficha de venta. Ese texto se pega en «🔍 Revisión final» → «Pegar textos corregidos». Aquí va el bloque que empieza por «=== SUBTÍTULO ===» (puedes pegar el mensaje entero de Claude: la app coge solo lo de la ficha).`
+          : "No encuentro los bloques «=== SUBTÍTULO ===», «=== DESCRIPCIÓN ===»… Copia el mensaje entero de Claude y pégalo aquí.";
+        let e = $("#vtError"); if (!e) { e = document.createElement("p"); e.id = "vtError"; e.className = "vt-error"; $("#vtPegar").after(e); } e.textContent = "⚠️ " + aviso; return; }
       leerForm(); if (r.palabras) r.palabras = r.palabras.concat(Array(7).fill("")).slice(0, 7); if (r.categorias) r.categorias = r.categorias.concat(Array(3).fill("")).slice(0, 3);
       c = { ...c, ...r }; pintar(); await guardarV(true); toast("Repartido en los campos y guardado. Revísalos"); pintar(); };
     $("#vtGuardar").onclick = async () => { await guardarV(); pintar(); };
