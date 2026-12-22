@@ -2004,7 +2004,7 @@ async function instalar() { if (!INSTALAR) return; INSTALAR.prompt(); await INST
 if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 
 // ---------- actualizaciones: nueva versión de la app y datos frescos de la Sheet ----------
-const APP_V = "74"; // súbelo junto con version.json en cada publicación
+const APP_V = "75"; // súbelo junto con version.json en cada publicación
 // El número de versión se ve en la pantalla de entrada y bajo el nombre de la app en el menú
 // ---------- «⚠️ Algo no funciona»: copia un informe para pegarlo en el hilo del libro ----------
 const ERRORES_APP = [];
@@ -2032,9 +2032,13 @@ document.addEventListener("click", e => { const b = e.target.closest("[data-fall
 async function comprobarVersion() {
   try {
     const j = await (await fetch("version.json?t=" + Date.now(), { cache: "no-store" })).json();
-    if (String(j.v) !== APP_V && !$("#nuevaVersion")) {
+    if (String(j.v) === APP_V) return;
+    // Sin nada abierto a medias, se actualiza sola; si hay una ventana abierta, aviso bien visible
+    const ocupado = $("#modal").classList.contains("abierto") || ($("#lector") && $("#lector").classList.contains("abierto")) || [...document.querySelectorAll("textarea, input[type=text]")].some(x => x === document.activeElement && x.value.trim());
+    if (!ocupado && !document.body.classList.contains("bloqueado")) return actualizarApp();
+    if (!$("#nuevaVersion")) {
       const b = document.createElement("div"); b.id = "nuevaVersion"; b.className = "nueva-version";
-      b.innerHTML = `<span>${ico("chispa")}Hay una versión nueva de la app.</span><button class="b peq">Actualizar ahora</button>`;
+      b.innerHTML = `<span>${ico("chispa")}<b>Hay una versión nueva (${esc(String(j.v))}).</b> Cuando termines lo que estás haciendo, pulsa «Actualizar» (o F5).</span><button class="b peq">Actualizar</button>`;
       b.querySelector("button").onclick = actualizarApp; document.body.appendChild(b);
     }
   } catch {}
@@ -2052,7 +2056,7 @@ async function refrescarDatos() {
   const r = await cargar(); if (r === "ok") { render(); sincronizarTodos(); }
 }
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { comprobarVersion(); refrescarDatos(); } });
-setInterval(comprobarVersion, 5 * 60 * 1000);
+setInterval(comprobarVersion, 2 * 60 * 1000);
 
 // ---------- arranque ----------
 (async function init() {
