@@ -645,3 +645,15 @@ textarea.guia-campo{min-height:110px}
 .pe-elegir .pe-opciones{display:grid;gap:12px}
 .pe-elegir .pe-op{border:1px solid #e6e1ef;border-radius:12px;padding:14px;background:#fff}
 .pe-elegir .pe-op p{white-space:pre-wrap}
+
+/* v65: ficha de venta */
+.modal-caja.venta{max-width:820px}
+.vt-barra{height:6px;background:#eee8f6;border-radius:4px;margin:10px 0 4px;overflow:hidden}.vt-barra span{display:block;height:100%;background:linear-gradient(90deg,#e7c45f,#c99a2e)}
+.vt-paso{border-top:1px solid #ece6f3;padding:14px 0}
+.vt-campo{display:flex;gap:8px;align-items:flex-end;margin:8px 0}.vt-campo>label{flex:1}
+.vt-campo textarea,.vt-campo input,.vt-campo select{width:100%}
+.vt-lista{display:grid;gap:6px;flex:1}.vt-lista>div{display:flex;gap:6px;align-items:center}.vt-lista input{flex:1}
+.vt-copiar{white-space:nowrap;font-size:13px}
+.venta .row{display:flex;gap:10px;flex-wrap:wrap}.venta .row label{flex:1;min-width:150px}
+.venta #vtPegar{min-height:120px}
+.vt-otra{border:1px dashed #d9cfe8;border-radius:10px;padding:8px 14px;margin:10px 0}.vt-otra summary{cursor:pointer;font-weight:600;color:#5b4a86}

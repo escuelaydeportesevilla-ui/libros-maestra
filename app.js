@@ -797,7 +797,7 @@ const ETAPAS = [
   { estado: "Escribiendo", titulo: "Escribir las piezas", pasos: [
     ["app", "Abre una pieza y pulsa «Copiar encargo». Lleva ya los datos del libro y su criterio editorial."],
     ["claude", "Pégalo en el hilo del libro. Pide los cambios que quieras hasta que te guste."],
-    ["app", "Pega la respuesta en «Texto de la pieza» y pulsa «Guardar y marcar como hecha». Para casos, actividades o autoevaluaciones sueltas usa el «Generador de texto»."]] },
+    ["app", "Pega la respuesta en el cuadro en blanco de la pieza y pulsa «✅ Al libro». Si la app ve fallos, te dará el encargo para arreglarla; si no, léela con «📖 Leer». Para casos, actividades o autoevaluaciones sueltas usa el «Generador de texto»."]] },
   { estado: "Ilustrando", titulo: "Ilustrar", pasos: [
     ["app", "En «Prompts de imágenes» elige el libro y pulsa «Copiar mensaje para ChatGPT»."],
     ["gpt", "Pégalo en ChatGPT y escribe «sigue» para cada imagen. Descárgalas con el nombre que te da (portada.png, modulo_3.png…)."],
@@ -811,7 +811,8 @@ const ETAPAS = [
     ["claude", "Las correcciones se piden en el hilo del libro. Claude rehace el PDF y te da el enlace nuevo, que pegas en «Editar datos»."],
     ["app", "Cuando esté bien, pulsa «Marcar como terminado»."]] },
   { estado: "Terminado", titulo: "Publicar", pasos: [
-    ["claude", "En el hilo del libro, pide lo necesario para publicar: ficha de Amazon KDP (descripción, palabras clave, categorías) o archivos de imprenta."],
+    ["app", "«🛒 Ficha de venta» del libro: copia el encargo, pega la respuesta de Claude y copia cada campo en Amazon KDP."],
+    ["claude", "En el hilo del libro, pide los archivos de imprenta si aún no los tienes."],
     ["app", "Cuando esté publicado, pulsa «Poner a la venta»."]] }
 ];
 const pasosHTML = pasos => `<ol class="pasos-guia">${pasos.map(([d, t]) => `<li>${donde(d)}<span>${esc(t)}</span></li>`).join("")}</ol>`;
@@ -889,7 +890,7 @@ function pasosGuia(l) {
   pasos.push({ id: "ilustrar", t: "Ilustra el libro con ChatGPT", d: "En «Prompts de imágenes» copia el mensaje para ChatGPT, pégalo allí y escribe «sigue» para cada imagen. Descarga las imágenes (o un zip) y súbelas aquí: la app las coloca solas por su nombre.", ok: !!g.ilustrar || pasado("Ilustrando"), acc: [["imagenes", "Ir a Prompts de imágenes"], ["subir", "Subir imágenes o zip"], ["orden-img", "Revisar qué imagen va en cada sitio"]], manual: "Ya están todas las imágenes" });
   pasos.push({ id: "maquetar", t: "Maqueta el PDF con Claude", d: "Copia el encargo de maquetación y pégalo en el hilo del libro (adjunta el zip con las imágenes originales). Claude te devuelve el enlace de Drive del PDF de lectura: pégalo aquí.", ok: !!driveId(l.pdf), acc: [["copiar-maq", "Copiar encargo de maquetación"]], campo: "pdf" });
   pasos.push({ id: "revisar", t: "Revisa el PDF y dalo por terminado", d: "Léelo entero. Las correcciones se piden en el hilo del libro; Claude te da un enlace nuevo que pegas en «Editar datos». Cuando esté bien, márcalo como terminado.", ok: MANUALES.includes(l.estado), acc: [["leer", "Leer el PDF"], ["estado:Terminado", "Marcar como terminado"]] });
-  pasos.push({ id: "publicar", t: "Publícalo", d: "En el hilo del libro pide la ficha de Amazon KDP (descripción, palabras clave, categorías) o los archivos de imprenta. Cuando esté publicado, ponlo a la venta.", ok: l.estado === "A la venta", acc: [["estado:A la venta", "Poner a la venta"]] });
+  pasos.push({ id: "publicar", t: "Publícalo", d: "Prepara la ficha de venta (descripción, palabras clave, categorías, precio) con «🛒 Ficha de venta», cópiala en KDP y sube allí el PDF de imprenta. Cuando esté publicado, ponlo a la venta.", ok: l.estado === "A la venta", acc: [["venta", "🛒 Ficha de venta"], ["estado:A la venta", "Poner a la venta"]] });
   return pasos;
 }
 function guiaActual(l) {
@@ -944,6 +945,7 @@ async function guiaAccion(l, c) {
   if (c === "subir") return $("#fileImgs").click();
   if (c === "orden-img") return ordenarImagenes(la);
   if (c === "leer") return abrirLectura(la);
+  if (c === "venta") return abrirVenta(la);
   if (c.startsWith("pz:")) return abrirPieza(la, c.slice(3));
   if (c.startsWith("estado:")) { if (MANUALES.includes(c.slice(7)) && !puedeTerminar(la)) return; await guardar("libros", { ...la, estado: c.slice(7) }); GUIA_UI.ver = null; return render(); }
   if (c === "guardar-criterio" || c === "guardar-pdf") {
@@ -1126,7 +1128,7 @@ function vistaLibro(l) {
       </div>
       ${(() => { const si = situacion(l), k = ESTADOS.indexOf(si.estado); return `<div class="camino">${ESTADOS.map((e, j) => `<span class="${j < k ? "hecho" : j === k ? "on" : ""}">${j < k ? "✓ " : ""}${esc(e)}</span>`).join("")}</div>
 `; })()}
-      <p class="acciones"><button class="b grande" id="leer">${ico("catalogo")}${driveId(l.pdf) ? "Leer" : "Ver el libro"}</button> <button class="b b2" id="subirImgs">${ico("imagenes")}Subir imágenes o zip</button>${piezasDeLibro(l).some(p => p !== "Portada" && imagenPieza(l, p)) ? ` <button class="b b2" id="ordenImgs">${ico("imagenes")}Revisar imágenes</button>` : ""}<input type="file" id="fileImgs" accept="image/*,.zip,application/zip" multiple hidden> <button class="b b2" id="editar">Editar datos</button>${puedeReeditar(l) ? ` <button class="b b2" data-reeditar="1" title="Crear una nueva edición tras cambiar textos o imágenes">↻ Reeditar</button>` : ""} <button class="b del" id="borrarL">Borrar</button></p>
+      <p class="acciones"><button class="b grande" id="leer">${ico("catalogo")}${driveId(l.pdf) ? "Leer" : "Ver el libro"}</button> <button class="b b2" id="subirImgs">${ico("imagenes")}Subir imágenes o zip</button>${piezasDeLibro(l).some(p => p !== "Portada" && imagenPieza(l, p)) ? ` <button class="b b2" id="ordenImgs">${ico("imagenes")}Revisar imágenes</button>` : ""}<input type="file" id="fileImgs" accept="image/*,.zip,application/zip" multiple hidden> <button class="b b2" id="venta" title="Descripción, palabras clave, categorías y precio para Amazon KDP">🛒 Ficha de venta${faltaVenta(l).length ? "" : " ✓"}</button> <button class="b b2" id="editar">Editar datos</button>${puedeReeditar(l) ? ` <button class="b b2" data-reeditar="1" title="Crear una nueva edición tras cambiar textos o imágenes">↻ Reeditar</button>` : ""} <button class="b del" id="borrarL">Borrar</button></p>
       ${reedicionDe(l) ? `<p class="re-pend">↻ Reedición «${esc(reedicionDe(l).nueva)}» en marcha: pega en el hilo del libro el encargo de maquetación y, cuando tengas el PDF nuevo, guarda su enlace.</p>` : ""}${edicionesDe(l).length ? `<p class="re-hist">Ediciones anteriores: ${edicionesDe(l).map(e => driveId(e.pdf) ? `<a href="https://drive.google.com/file/d/${driveId(e.pdf)}/view" target="_blank" rel="noopener">${esc(e.edicion || "primera")}</a>` : esc(e.edicion || "primera")).join(" · ")}</p>` : ""}
     </div></section>
   ${avisoReedicion(l)}
@@ -1172,6 +1174,7 @@ function libroEventos() {
   $("#leer").onclick = () => abrirLectura(l);
   const pt = $("#proponerTit"); if (pt) pt.onclick = () => abrirPieza(l, "Portada");
   $("#subirImgs").onclick = () => $("#fileImgs").click();
+  $("#venta").onclick = () => abrirVenta(l);
   $("#fNuevaIdea").onsubmit = async e => { e.preventDefault(); const v = e.target.texto.value.trim(); if (!v) return;
     const ids = [...ideasDe(l), { texto: v, fecha: new Date().toISOString().slice(0, 10), integrada: false }];
     await guardar("libros", { ...l, ideas: JSON.stringify(ids) }); toast("Idea añadida al libro"); render(); };
@@ -1997,7 +2000,7 @@ async function instalar() { if (!INSTALAR) return; INSTALAR.prompt(); await INST
 if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 
 // ---------- actualizaciones: nueva versión de la app y datos frescos de la Sheet ----------
-const APP_V = "64"; // súbelo junto con version.json en cada publicación
+const APP_V = "65"; // súbelo junto con version.json en cada publicación
 // El número de versión se ve en la pantalla de entrada y bajo el nombre de la app en el menú
 [["#loginVersion", "Versión " + APP_V], ["#appVersion", "v" + APP_V]].forEach(([q, t]) => { const e = document.querySelector(q); if (e) e.textContent = t; });
 async function comprobarVersion() {
@@ -2194,6 +2197,128 @@ function leerPiezaAparte(l, pieza, alLibro, rehacer) {
   m.innerHTML = `<header><b>${esc(pieza)}</b><span>${esc(l.titulo)}</span><span></span></header><div class="lector-cuerpo">${cuerpo}</div>${pie}`;
   m.classList.add("abierto", "sobre-modal"); document.body.style.overflow = "hidden";
   conectar(document, () => { m.classList.remove("abierto", "sobre-modal"); m.innerHTML = ""; document.body.style.overflow = ""; });
+}
+
+
+// ---------- Ficha de venta (Amazon KDP) ----------
+// libros.venta = JSON con los datos que pide KDP. Procedimiento habitual: encargo → Claude → pegar → revisar campos → copiar a KDP.
+const ventaDe = l => { try { return JSON.parse(l.venta || "{}"); } catch { return {}; } };
+const INFANTIL = l => ["cuento", "juvenil"].includes(l.tipo);
+function camposVenta(l) {
+  const v = ventaDe(l), a = DB.autores.find(x => x.id === l.autor) || {};
+  return { titulo: v.titulo || l.titulo || "", subtitulo: v.subtitulo ?? (l.lema || ""), serie: v.serie ?? nombreSaga(l.saga),
+    autor: v.autor || a.nombre || "", descripcion: v.descripcion || "", palabras: (v.palabras || []).concat(Array(7).fill("")).slice(0, 7),
+    categorias: (v.categorias || []).concat(Array(3).fill("")).slice(0, 3), edad: v.edad || "", isbn: v.isbn || "", ia: v.ia || "",
+    precio_papel: v.precio_papel || "", coste: v.coste || "", precio_ebook: v.precio_ebook || "", recomendado: v.recomendado || "" };
+}
+function faltaVenta(l) {
+  const c = camposVenta(l), f = [];
+  if (!c.titulo) f.push("título"); if (!c.descripcion) f.push("descripción"); if (c.palabras.filter(Boolean).length < 5) f.push("palabras clave");
+  if (!c.categorias.filter(Boolean).length) f.push("categorías"); if (INFANTIL(l) && !c.edad) f.push("edad de lectura");
+  if (!c.ia) f.push("pregunta sobre IA"); if (!c.precio_papel && !c.precio_ebook) f.push("precio");
+  return f;
+}
+const PASOS_VENTA = 7;
+function encargoVenta(l) {
+  const tx = x => (textoPieza(l, x) || {}).contenido || "";
+  const contra = tx("Contraportada"), indice = tx("Índice"), prologo = (piezasDeLibro(l).find(x => /^Pr[oó]logo/.test(x)) || "");
+  return `${contextoLibro(l)}
+
+ENCARGO: prepara la FICHA DE VENTA de este libro para Amazon KDP (tienda principal Amazon.es, en español).
+
+${contra ? "TEXTO DE LA CONTRAPORTADA:\n" + contra + "\n\n" : ""}${indice ? "ÍNDICE:\n" + indice.slice(0, 3000) + "\n\n" : ""}${prologo && tx(prologo) ? "PRÓLOGO (inicio):\n" + tx(prologo).slice(0, 1500) + "\n\n" : ""}QUÉ NECESITO:
+- Subtítulo: claro y con las palabras que buscaría el lector (título + subtítulo, menos de 200 caracteres).
+- Descripción para la página de Amazon: como máximo 4.000 caracteres (mejor 1.200-2.000). Gancho en la primera frase, qué va a conseguir el lector, para quién es, qué incluye (lista breve) y una frase final que invite a comprar. Sin reseñas, sin datos de contacto, sin precios ni promesas de «el más vendido». Texto plano con párrafos separados por una línea en blanco.
+- 7 palabras clave o frases cortas (2-4 palabras, máximo 50 caracteres cada una) que la gente escribiría en el buscador de Amazon. Sin repetir palabras del título, sin nombres de otros autores ni marcas.
+- 3 categorías de Amazon.es, escritas como ruta (por ejemplo «Libros › Deportes y aire libre › Entrenamiento»), de la más concreta a la más general.${INFANTIL(l) ? "\n- Edad de lectura recomendada (de X a Y años)." : ""}
+- Precio recomendado en euros para tapa blanda y para Kindle, con una línea de por qué (libros parecidos en Amazon.es).
+
+RESPONDE EXACTAMENTE CON ESTE FORMATO (la app reparte cada bloque en su campo):
+=== SUBTÍTULO ===
+…
+=== DESCRIPCIÓN ===
+…
+=== PALABRAS CLAVE ===
+una por línea, 7 líneas
+=== CATEGORÍAS ===
+una por línea, 3 líneas${INFANTIL(l) ? "\n=== EDAD ===\nDe X a Y años" : ""}
+=== PRECIO ===
+Tapa blanda: XX,XX € · Kindle: X,XX € · por qué`;
+}
+function leerRespuestaVenta(t) {
+  const r = {}, partes = String(t || "").split(/^\s*={3,}\s*(.+?)\s*={3,}\s*$/m);
+  for (let i = 1; i < partes.length; i += 2) {
+    const k = partes[i].normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(), v = partes[i + 1].trim();
+    const lineas = v.split("\n").map(x => x.replace(/^\s*(?:[-*•]|\d+[.)])\s*/, "").replace(/^["«]|["»]$/g, "").trim()).filter(Boolean);
+    if (/subtitulo/.test(k)) r.subtitulo = lineas[0] || "";
+    else if (/descripcion/.test(k)) r.descripcion = v;
+    else if (/palabras/.test(k)) r.palabras = lineas.slice(0, 7);
+    else if (/categor/.test(k)) r.categorias = lineas.slice(0, 3);
+    else if (/edad/.test(k)) r.edad = lineas[0] || "";
+    else if (/precio/.test(k)) { r.recomendado = v; const np = s => { const m = s && s.match(/(\d+(?:[.,]\d{1,2})?)\s*€/); return m ? m[1].replace(",", ".") : ""; };
+      const pap = v.match(/(?:tapa blanda|papel)[^\n·]*/i), kin = v.match(/(?:kindle|ebook|digital)[^\n·]*/i); if (pap) r.precio_papel = np(pap[0]); if (kin) r.precio_ebook = np(kin[0]); }
+  }
+  return r;
+}
+// Regalías orientativas (KDP, Amazon.es): tapa blanda 60 % desde 9,99 € y 50 % por debajo, menos la impresión; Kindle 70 % entre 2,99 y 9,99 €, si no 35 %. Sin IVA ni costes de entrega: la calculadora de KDP da la cifra exacta.
+function regalias(c) {
+  const pp = parseFloat(String(c.precio_papel).replace(",", ".")), co = parseFloat(String(c.coste).replace(",", ".")) || 0, pe = parseFloat(String(c.precio_ebook).replace(",", "."));
+  const eur = x => x.toFixed(2).replace(".", ",") + " €";
+  return { papel: pp ? `${pp >= 9.99 ? 60 : 50} % − impresión${co ? "" : " (pon el coste)"} ≈ ${eur((pp >= 9.99 ? .6 : .5) * pp - co)} por libro` : "",
+    ebook: pe ? `${pe >= 2.99 && pe <= 9.99 ? 70 : 35} % ≈ ${eur((pe >= 2.99 && pe <= 9.99 ? .7 : .35) * pe)} por libro` : "" };
+}
+function abrirVenta(l0) {
+  const m = $("#modal"); let c = camposVenta(DB.libros.find(x => x.id === l0.id) || l0), sucio = false;
+  const l = () => DB.libros.find(x => x.id === l0.id) || l0;
+  const leerForm = () => { m.querySelectorAll("[data-v]").forEach(el => { const k = el.dataset.v, i = el.dataset.i; if (i !== undefined) c[k][+i] = el.value.trim(); else c[k] = el.value.trim(); }); };
+  const guardarV = async callado => { leerForm(); const v = { ...c, palabras: c.palabras.filter(Boolean), categorias: c.categorias.filter(Boolean) };
+    await guardar("libros", { ...l(), venta: JSON.stringify(v) }, true); sucio = false; if (!callado) toast("Ficha de venta guardada"); };
+  const copiaBtn = k => `<button class="link vt-copiar" data-copiar="${k}" title="Copiar para pegarlo en KDP">${ico("copiar")}Copiar</button>`;
+  const pintar = () => {
+    const f = faltaVenta({ ...l(), venta: JSON.stringify(c) }), rg = regalias(c), hecho = PASOS_VENTA - Math.min(PASOS_VENTA, f.length);
+    m.innerHTML = `<div class="modal-caja venta"><button class="cerrar" aria-label="Cerrar">×</button>
+      <p class="eyebrow">${esc(l().titulo)}</p><h2>🛒 Ficha de venta · Amazon KDP</h2>
+      <div class="pe-situacion ${f.length ? "pendiente" : "libro"}"><span class="pe-sit-ico">${f.length ? "⏳" : "✅"}</span><div><b>${f.length ? `Te ${f.length === 1 ? "falta" : "faltan"}: ${esc(f.join(", "))}` : "Ficha completa: ya puedes copiarla en KDP"}</b>
+        <p>${c.descripcion ? "Revisa los campos y usa «Copiar» en cada uno para pegarlo en kdp.amazon.com." : "1) Copia el encargo → 2) pégalo en el hilo del libro en Claude → 3) pega aquí su respuesta y pulsa «Repartir en los campos» → 4) revisa y copia cada campo en KDP."}</p></div></div>
+      <div class="vt-barra"><span style="width:${Math.round(hecho / PASOS_VENTA * 100)}%"></span></div>
+      ${c.descripcion ? `<details class="vt-otra"><summary>↺ Pedir otra propuesta a Claude</summary>` : ""}<section class="vt-paso"><p class="paso"><b>1</b> ${c.descripcion ? "¿Quieres otra propuesta? Copia el encargo de nuevo" : "Copia el encargo y pégalo en el hilo del libro en Claude"} ${donde("claude")}</p>
+        <p class="pe-botones"><button class="b${c.descripcion ? " b2" : ""}" id="vtEncargo">${ico("copiar")}Copiar encargo</button><a class="b b2" href="https://claude.ai/new" target="_blank" rel="noopener">Abrir Claude</a></p></section>
+      <section class="vt-paso"><p class="paso"><b>2</b> Pega aquí la respuesta de Claude ${donde("app")}</p>
+        <textarea id="vtPegar" class="pe-texto" rows="4" placeholder="⬇ PEGA AQUÍ lo que te devuelva Claude (con los bloques === … ===)"></textarea>
+        <p><button class="b${c.descripcion ? " b2" : ""}" id="vtRepartir">Repartir en los campos</button></p></section>${c.descripcion ? "</details>" : ""}
+      <section class="vt-paso"><p class="paso"><b>${c.descripcion ? 1 : 3}</b> Revisa y copia en KDP: «Detalles» ${donde("app")}</p>
+        <div class="vt-campo"><label>Título <input data-v="titulo" value="${esc(c.titulo)}"></label>${copiaBtn("titulo")}</div>
+        <div class="vt-campo"><label>Subtítulo <span class="muted" id="vtLargo">${(c.titulo + c.subtitulo).length}/200 con el título</span><input data-v="subtitulo" value="${esc(c.subtitulo)}"></label>${copiaBtn("subtitulo")}</div>
+        <div class="vt-campo"><label>Serie <span class="muted">(opcional)</span><input data-v="serie" value="${esc(c.serie)}"></label>${copiaBtn("serie")}</div>
+        <div class="vt-campo"><label>Autor <input data-v="autor" value="${esc(c.autor)}"></label>${copiaBtn("autor")}</div>
+        <div class="vt-campo"><label>Descripción <span class="muted" id="vtDesc">${c.descripcion.length}/4.000 caracteres</span><textarea data-v="descripcion" rows="8">${esc(c.descripcion)}</textarea></label>${copiaBtn("descripcion")}</div>
+        <div class="vt-campo"><label>Palabras clave <span class="muted">(7 casillas en KDP, hasta 50 caracteres cada una)</span></label><div class="vt-lista">${c.palabras.map((x, i) => `<div><input data-v="palabras" data-i="${i}" value="${esc(x)}" maxlength="50" placeholder="Palabra clave ${i + 1}">${copiaBtn("palabras:" + i)}</div>`).join("")}</div></div>
+        <div class="vt-campo"><label>Categorías <span class="muted">(hasta 3; búscalas en KDP con estas rutas)</span></label><div class="vt-lista">${c.categorias.map((x, i) => `<div><input data-v="categorias" data-i="${i}" value="${esc(x)}" placeholder="Categoría ${i + 1}"></div>`).join("")}</div></div>
+        ${INFANTIL(l()) ? `<div class="vt-campo"><label>Edad de lectura <input data-v="edad" value="${esc(c.edad)}" placeholder="De 6 a 9 años"></label></div>` : ""}
+        <div class="vt-campo"><label>Contenido generado con IA <span class="muted">(KDP lo pregunta: hay que declararlo si la IA creó texto o imágenes, aunque luego lo editaras; no si solo ayudó a corregir o dar ideas)</span>
+          <select data-v="ia"><option value="">Elige…</option>${["Sí: texto e imágenes", "Sí: solo imágenes", "Sí: solo texto", "No"].map(o => `<option${c.ia === o ? " selected" : ""}>${o}</option>`).join("")}</select></label></div></section>
+      <section class="vt-paso"><p class="paso"><b>${c.descripcion ? 2 : 4}</b> Precio y lo que ganas: «Precios» ${donde("app")}</p>
+        ${c.recomendado ? `<p class="nota">Claude recomienda: ${esc(c.recomendado)}</p>` : ""}
+        <div class="row"><label>Tapa blanda (€)<input data-v="precio_papel" value="${esc(c.precio_papel)}" inputmode="decimal"></label><label>Coste de impresión (€) <span class="muted">lo da KDP al subir el PDF</span><input data-v="coste" value="${esc(c.coste)}" inputmode="decimal"></label><label>Kindle (€)<input data-v="precio_ebook" value="${esc(c.precio_ebook)}" inputmode="decimal"></label></div>
+        <p class="muted" id="vtReg">${rg.papel ? "Tapa blanda: " + esc(rg.papel) + ". " : ""}${rg.ebook ? "Kindle: " + esc(rg.ebook) + ". " : ""}Aproximado: KDP descuenta antes el IVA, así que será algo menos. La <a href="https://kdp.amazon.com/es_ES/help/topic/G201834330" target="_blank" rel="noopener">calculadora de KDP</a> da la exacta.</p></section>
+      <section class="vt-paso"><p class="paso"><b>${c.descripcion ? 3 : 5}</b> ISBN ${donde("app")}</p>
+        <div class="vt-campo"><label>ISBN de la tapa blanda <span class="muted">(KDP te da uno gratis al crearla; cópialo aquí y en la página de copyright)</span><input data-v="isbn" value="${esc(c.isbn)}"></label></div></section>
+      <p class="pe-pie"><button class="b grande" id="vtGuardar">Guardar ficha</button> <a class="b b2" href="https://kdp.amazon.com/es_ES/bookshelf" target="_blank" rel="noopener">Abrir KDP</a></p></div>`;
+    m.querySelector(".cerrar").onclick = cerrar;
+    m.querySelectorAll("[data-v]").forEach(el => { el.oninput = el.onchange = () => { sucio = true; leerForm();
+      $("#vtDesc").textContent = c.descripcion.length + "/4.000 caracteres" + (c.descripcion.length > 4000 ? " ⚠️ demasiado larga" : "");
+      $("#vtLargo").textContent = (c.titulo + c.subtitulo).length + "/200 con el título";
+      const r = regalias(c); $("#vtReg").firstChild.textContent = (r.papel ? "Tapa blanda: " + r.papel + ". " : "") + (r.ebook ? "Kindle: " + r.ebook + ". " : "") + "Aproximado: KDP descuenta antes el IVA, así que será algo menos. La "; }; });
+    m.querySelectorAll("[data-copiar]").forEach(b => b.onclick = () => { leerForm(); const [k, i] = b.dataset.copiar.split(":"), v = i !== undefined ? c[k][+i] : c[k];
+      if (!v) return toast("Ese campo está vacío"); navigator.clipboard.writeText(v); toast("Copiado: pégalo en KDP"); });
+    $("#vtEncargo").onclick = () => { navigator.clipboard.writeText(encargoVenta(l())); $("#vtPegar").classList.add("pega-aqui"); $("#vtPegar").focus(); toast("Encargo copiado: pégalo en el hilo de este libro en Claude"); };
+    $("#vtRepartir").onclick = async () => { const r = leerRespuestaVenta($("#vtPegar").value); if (!Object.keys(r).length) return toast("No encuentro los bloques === … ===: pega la respuesta completa de Claude");
+      leerForm(); if (r.palabras) r.palabras = r.palabras.concat(Array(7).fill("")).slice(0, 7); if (r.categorias) r.categorias = r.categorias.concat(Array(3).fill("")).slice(0, 3);
+      c = { ...c, ...r }; pintar(); await guardarV(true); toast("Repartido en los campos y guardado. Revísalos"); pintar(); };
+    $("#vtGuardar").onclick = async () => { await guardarV(); pintar(); };
+  };
+  const cerrar = async () => { if (sucio) await guardarV(true); m.classList.remove("abierto"); m.onclick = null; render(); };
+  pintar(); m.classList.add("abierto");
 }
 
 // ---------- título automático a partir de la idea ----------
