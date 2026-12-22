@@ -204,6 +204,7 @@ function situacion(l) {
   const textos = p.piezas.filter(x => !esImg(x)), faltan = textos.filter(x => p.de(x) !== "hecho");
   const empezado = p.piezas.some(x => p.de(x) !== "pendiente") || DB.textos.some(t => t.libro === l.id && t.clase === "texto");
   const imgs = p.piezas.filter(esImg).filter(x => p.de(x) !== "hecho"), sinPortada = !portadaImg(l);
+  if (MANUALES.includes(l.estado) && problemasLibro(l).length) return { estado: "Revisión", que: `Estaba como «${l.estado}», pero ${problemasLibro(l).length === 1 ? "una pieza tiene" : problemasLibro(l).length + " piezas tienen"} avisos sin resolver. Resuélvelos y vuelve a marcarlo.`, bloqueado: l.estado };
   if (MANUALES.includes(l.estado)) return { estado: l.estado, que: l.estado === "Terminado" ? "Listo para imprenta. Cuando lo publiques, ponlo a la venta." : "Publicado y a la venta." };
   if (!empezado) return { estado: "Idea", que: "Abre la primera pieza y escríbela con Claude: el libro pasará a «Escribiendo»." };
   if (faltan.length) return { estado: "Escribiendo", que: `Faltan ${faltan.length} de ${textos.length} piezas de texto. Cuando las termines, pasará a «Ilustrando».` };
@@ -211,11 +212,17 @@ function situacion(l) {
   if (!driveId(l.pdf)) return { estado: "Maquetando", que: "Todo escrito e ilustrado. Cuando tengas el PDF maquetado, pega su enlace de Drive en «Editar datos»." };
   return { estado: "Revisión", que: "Revisa el PDF con «Leer». Si está bien, márcalo como terminado." };
 }
+// Piezas con avisos o sin visto bueno: mientras haya alguna, el libro no puede estar «Terminado» ni «A la venta»
+const problemasLibro = l => { const r = resumenPiezas(l); return [...r.revisar, ...r.pendiente]; };
 async function sincronizarEstado(l) {
-  const e = situacion(l).estado;
+  const si = situacion(l), e = si.estado;
   if (!l || e === (l.estado || "Idea")) return false;
+  // Al bajar un libro terminado se fijan como hechas las piezas que ya lo eran, para que no vuelvan a «pendiente»
+  if (si.bloqueado) { const pr = progreso(l), st = { ...leerPiezas(l) }; pr.piezas.forEach(x => { if (!st[x]) st[x] = pr.de(x); }); await guardar("libros", { ...l, estado: e, piezas_estado: JSON.stringify(st) }, true); toast(`«${l.titulo}» deja de estar «${si.bloqueado}»: tiene avisos sin resolver`); return true; }
   await guardar("libros", { ...l, estado: e }, true); return true;
 }
+function puedeTerminar(l) { const pb = problemasLibro(l); if (!pb.length) return true;
+  toast(`Aún no: ${pb.length === 1 ? "queda 1 pieza" : "quedan " + pb.length + " piezas"} con avisos o sin tu visto bueno (${pb.slice(0, 3).join(", ")}${pb.length > 3 ? "…" : ""})`); return false; }
 async function sincronizarTodos() { let c = false; for (const l of [...DB.libros]) c = (await sincronizarEstado(l)) || c; if (c && !$("#modal").classList.contains("abierto")) render(); }
 let LIBRO = null;
 let FILTRO_CAT = "", FILTRO_EST = "";
@@ -936,7 +943,7 @@ async function guiaAccion(l, c) {
   if (c === "orden-img") return ordenarImagenes(la);
   if (c === "leer") return abrirLectura(la);
   if (c.startsWith("pz:")) return abrirPieza(la, c.slice(3));
-  if (c.startsWith("estado:")) { await guardar("libros", { ...la, estado: c.slice(7) }); GUIA_UI.ver = null; return render(); }
+  if (c.startsWith("estado:")) { if (MANUALES.includes(c.slice(7)) && !puedeTerminar(la)) return; await guardar("libros", { ...la, estado: c.slice(7) }); GUIA_UI.ver = null; return render(); }
   if (c === "guardar-criterio" || c === "guardar-pdf") {
     const v = $("#guiaCampo").value.trim(); if (!v) return toast("Pega primero el texto");
     if (c === "guardar-pdf" && !driveId(v)) return toast("Ese enlace no parece de Drive. Cópialo desde «Compartir» en Drive.");
@@ -1182,7 +1189,7 @@ function libroEventos() {
   const pc = $("#pegarCompletadas"); if (pc) pc.onclick = () => pegarCompletadas(l);
   $("#editar").onclick = () => { editando.libros = l; LIBRO = null; render(); scrollTo(0, 0); };
   $("#borrarL").onclick = async () => { if (!confirm("¿Borrar este libro?")) return; DB.libros = DB.libros.filter(x => x.id !== l.id); guardarLocal(); LIBRO = null; render(); if (API) try { await api({ action: "delete", tabla: "libros", id: l.id }); } catch (e) { estado("Error al borrar", "err"); } };
-  $("#main").querySelectorAll("[data-estado]").forEach(b => b.onclick = async () => { const n = { ...l, estado: b.dataset.estado }; if (!n.estado) n.estado = situacion({ ...l, estado: "" }).estado; await guardar("libros", n); render(); });
+  $("#main").querySelectorAll("[data-estado]").forEach(b => b.onclick = async () => { if (MANUALES.includes(b.dataset.estado) && !puedeTerminar(l)) return; const n = { ...l, estado: b.dataset.estado }; if (!n.estado) n.estado = situacion({ ...l, estado: "" }).estado; await guardar("libros", n); render(); });
   sincronizarEstado(l).then(c => { if (c) render(); });
   $("#main").querySelectorAll("[data-pz]").forEach(el => el.onclick = () => abrirPieza(l, el.dataset.pz));
   $("#anadirPieza").onsubmit = async e => { e.preventDefault(); const n = e.target.pieza.value.trim().replace(/\s+/g, " "); if (!n) return;
@@ -1983,7 +1990,7 @@ async function instalar() { if (!INSTALAR) return; INSTALAR.prompt(); await INST
 if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 
 // ---------- actualizaciones: nueva versión de la app y datos frescos de la Sheet ----------
-const APP_V = "61"; // súbelo junto con version.json en cada publicación
+const APP_V = "62"; // súbelo junto con version.json en cada publicación
 // El número de versión se ve en la pantalla de entrada y bajo el nombre de la app en el menú
 [["#loginVersion", "Versión " + APP_V], ["#appVersion", "v" + APP_V]].forEach(([q, t]) => { const e = document.querySelector(q); if (e) e.textContent = t; });
 async function comprobarVersion() {
