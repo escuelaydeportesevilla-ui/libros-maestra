@@ -2002,7 +2002,7 @@ async function instalar() { if (!INSTALAR) return; INSTALAR.prompt(); await INST
 if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 
 // ---------- actualizaciones: nueva versión de la app y datos frescos de la Sheet ----------
-const APP_V = "67"; // súbelo junto con version.json en cada publicación
+const APP_V = "68"; // súbelo junto con version.json en cada publicación
 // El número de versión se ve en la pantalla de entrada y bajo el nombre de la app en el menú
 [["#loginVersion", "Versión " + APP_V], ["#appVersion", "v" + APP_V]].forEach(([q, t]) => { const e = document.querySelector(q); if (e) e.textContent = t; });
 async function comprobarVersion() {
@@ -2229,11 +2229,15 @@ REVISA:
 9. Restos de trabajo: corchetes [ ], [comprobar], «por escribir», notas para el autor, texto de conversación con una IA.
 10. Requisitos de KDP: tamaño de página igual al formato, márgenes interiores suficientes, sangrado si hay fondos o imágenes al borde, sin marcas de corte.
 
+NO SON FALLOS DEL PDF (van aparte, en «PENDIENTES PARA PUBLICAR», y no impiden el «LISTO»): el ISBN que KDP aún no ha asignado, que a KDP se sube el interior de imprenta y no este PDF de lectura, la cubierta envolvente con lomo, la ficha de venta y cualquier otro trámite de la publicación. El veredicto juzga solo este PDF: si su único problema son esos pendientes, el veredicto es LISTO PARA PUBLICAR.
+
 RESPONDE EXACTAMENTE CON ESTE FORMATO (la app lo lee):
 VEREDICTO: LISTO PARA PUBLICAR   (o)   VEREDICTO: HAY QUE CORREGIR
 === FALLOS ===
 - Pág. N · Tipo de fallo · Dice: «…» → Debe decir: «…»
 (un fallo por línea, en orden de página; si no hay ninguno, escribe «- Ninguno»)
+=== PENDIENTES PARA PUBLICAR ===
+- trámites que no son fallos del PDF (ISBN, interior de imprenta, cubierta envolvente…), o «- Ninguno»
 === RESUMEN ===
 Dos o tres líneas con lo más importante.`;
 }
@@ -2247,11 +2251,13 @@ ${(r.fallos || []).map(x => "- " + x).join("\n")}
 }
 function leerRevisionFinal(t) {
   const txt = String(t || ""), v = (txt.match(/VEREDICTO:\s*([^\n]+)/i) || [])[1] || "";
-  const bloque = (txt.split(/={3,}\s*FALLOS\s*={3,}/i)[1] || "").split(/={3,}\s*RESUMEN/i)[0];
-  const fallos = bloque.split("\n").map(x => x.replace(/^\s*[-*•]\s*/, "").trim()).filter(x => x && !/^ninguno\.?$/i.test(x) && !/^\(/.test(x));
+  const lista = b => b.split("\n").map(x => x.replace(/^\s*[-*•]\s*/, "").trim()).filter(x => x && !/^ninguno\.?$/i.test(x) && !/^\(/.test(x));
+  const bloque = (txt.split(/={3,}\s*FALLOS\s*={3,}/i)[1] || "").split(/={3,}\s*(?:PENDIENTES|RESUMEN)/i)[0];
+  const pendientes = lista(((txt.split(/={3,}\s*PENDIENTES[^=]*={3,}/i)[1]) || "").split(/={3,}\s*RESUMEN/i)[0]);
+  const fallos = lista(bloque);
   const resumen = ((txt.split(/={3,}\s*RESUMEN\s*={3,}/i)[1]) || "").trim();
   if (!v && !fallos.length) return null;
-  return { ok: /listo/i.test(v) && !/corregir/i.test(v) && !fallos.length, fallos, resumen, veredicto: v.trim() };
+  return { ok: /listo/i.test(v) && !/corregir/i.test(v) && !fallos.length, fallos, pendientes, resumen, veredicto: v.trim() };
 }
 function abrirRevisionFinal(l0) {
   const m = $("#modal"), l = () => DB.libros.find(x => x.id === l0.id) || l0;
@@ -2264,12 +2270,12 @@ function abrirRevisionFinal(l0) {
     m.innerHTML = `<div class="modal-caja revision-final"><button class="cerrar" aria-label="Cerrar">×</button>
       <p class="eyebrow">${esc(lb.titulo)}</p><h2>🔍 Revisión final del PDF</h2>
       <div class="pe-situacion ${sit[0]}"><span class="pe-sit-ico">${sit[1]}</span><div><b>${esc(sit[2])}</b><p>${esc(sit[3])}</p></div></div>
-      ${r && !r.ok ? `<section class="vt-paso"><p class="paso"><b>1</b> Arregla los fallos con Claude ${donde("claude")}</p><ol class="rf-fallos">${r.fallos.map(x => `<li>${esc(x)}</li>`).join("")}</ol>${r.resumen ? `<p class="nota">${esc(r.resumen)}</p>` : ""}
+      ${r && !r.ok ? `<section class="vt-paso"><p class="paso"><b>1</b> Arregla los fallos con Claude ${donde("claude")}</p><ol class="rf-fallos">${r.fallos.map(x => `<li>${esc(x)}</li>`).join("")}</ol>${r.resumen ? `<p class="nota">${esc(r.resumen)}</p>` : ""}${(r.pendientes || []).length ? `<p class="muted"><b>📋 Aparte, pendientes para publicar</b> (no cuentan como fallos): ${esc(r.pendientes.join(" · "))}</p>` : ""}
         <p class="pe-botones"><button class="b" id="rfCorregir">${ico("copiar")}Copiar encargo de corrección</button><a class="b b2" href="https://claude.ai/new" target="_blank" rel="noopener">Abrir Claude</a></p>
         <p class="paso"><b>2</b> Pega los textos corregidos y guarda el PDF nuevo ${donde("app")}</p>
         <p class="muted">Si Claude te dice que ya los ha guardado él en la app (textos y enlace del PDF), no pegues nada: recarga la app y la revisión se pondrá sola en «hay que revisarlo otra vez».</p>
         <p class="pe-botones"><button class="b b2" id="rfTextos">Pegar textos corregidos</button><button class="b b2" id="rfPdf">Guardar enlace del PDF nuevo</button></p></section>` : ""}
-      ${r && r.ok ? `<section class="vt-paso"><ul class="rf-ok"><li>✅ Sin fallos de ortografía, gramática, formato, espacios, colores ni estilos.</li>${r.resumen ? `<li>${esc(r.resumen)}</li>` : ""}</ul>
+      ${r && r.ok ? `<section class="vt-paso"><ul class="rf-ok"><li>✅ Sin fallos de ortografía, gramática, formato, espacios, colores ni estilos.</li>${r.resumen ? `<li>${esc(r.resumen)}</li>` : ""}</ul>${(r.pendientes || []).length ? `<div class="nota"><b>📋 Pendientes para publicar</b> (no son fallos del PDF; se hacen al subirlo a KDP):<ul>${r.pendientes.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""}
         <p class="pe-botones">${["Terminado", "A la venta"].includes(lb.estado) ? "" : `<button class="b grande" id="rfTerminar">✅ Darlo por terminado</button>`}<button class="b b2" id="rfVenta">🛒 Ficha de venta</button></p></section>` : ""}
       ${id && !r ? `<section class="vt-paso"><p class="paso"><b>1</b> Descarga el PDF final ${donde("drive")}</p>
         <p class="pe-botones"><a class="b b2" href="https://drive.google.com/file/d/${id}/view" target="_blank" rel="noopener">Abrir el PDF en Drive</a></p>
