@@ -657,3 +657,8 @@ textarea.guia-campo{min-height:110px}
 .venta .row{display:flex;gap:10px;flex-wrap:wrap}.venta .row label{flex:1;min-width:150px}
 .venta #vtPegar{min-height:120px}
 .vt-otra{border:1px dashed #d9cfe8;border-radius:10px;padding:8px 14px;margin:10px 0}.vt-otra summary{cursor:pointer;font-weight:600;color:#5b4a86}
+/* v66: revisión final */
+.modal-caja.revision-final{max-width:780px}
+.rf-fallos{margin:8px 0 12px 20px;display:grid;gap:4px}.rf-fallos li{line-height:1.4}
+.rf-ok{list-style:none;padding:0;display:grid;gap:6px}
+.revision-final #rfPegar{min-height:140px;width:100%}

@@ -807,9 +807,9 @@ const ETAPAS = [
     ["claude", "Pégalo en el hilo del libro y adjunta el zip con las imágenes originales. Claude te devuelve el PDF de lectura (lo sube a Drive) y el de imprenta."],
     ["app", "Pega el enlace del PDF de lectura en «Editar datos» → «Enlace al PDF». El libro pasa solo a «Revisión»."]] },
   { estado: "Revisión", titulo: "Revisar", pasos: [
-    ["app", "Pulsa «Leer» y repasa el PDF entero."],
-    ["claude", "Las correcciones se piden en el hilo del libro. Claude rehace el PDF y te da el enlace nuevo, que pegas en «Editar datos»."],
-    ["app", "Cuando esté bien, pulsa «Marcar como terminado»."]] },
+    ["app", "Pulsa «🔍 Revisión final» y copia el encargo."],
+    ["claude", "Pégalo en el hilo del libro con el PDF adjunto: Claude lo revisa entero (ortografía, gramática, formato, espacios, colores, estilos, imágenes, requisitos de KDP)."],
+    ["app", "Pega su respuesta. Si hay fallos, copia el encargo de corrección, pega los textos corregidos y el enlace del PDF nuevo, y repite. Sin fallos: «Darlo por terminado»."]] },
   { estado: "Terminado", titulo: "Publicar", pasos: [
     ["app", "«🛒 Ficha de venta» del libro: copia el encargo, pega la respuesta de Claude y copia cada campo en Amazon KDP."],
     ["claude", "En el hilo del libro, pide los archivos de imprenta si aún no los tienes."],
@@ -889,7 +889,7 @@ function pasosGuia(l) {
   pasos.push({ id: "escribir", t: `Escribe las piezas · ${hechas} de ${textos.length} hechas`, d: sig ? `Ahora toca «${sig}». Dentro de la pieza: 1) «Copiar encargo» → 2) pégalo en el hilo del libro en Claude → 3) pega aquí la versión final y pulsa «Hecha y siguiente».${l.borrador ? " Si la pieza ya tiene texto de tu borrador, el encargo le pide a Claude que lo revise y lo complete con tu voz." : ""}` : "Todas las piezas están escritas.", ok: !sig, acc: sig ? [["pz:" + sig, `Abrir «${sig}»`]] : [] });
   pasos.push({ id: "ilustrar", t: "Ilustra el libro con ChatGPT", d: "En «Prompts de imágenes» copia el mensaje para ChatGPT, pégalo allí y escribe «sigue» para cada imagen. Descarga las imágenes (o un zip) y súbelas aquí: la app las coloca solas por su nombre.", ok: !!g.ilustrar || pasado("Ilustrando"), acc: [["imagenes", "Ir a Prompts de imágenes"], ["subir", "Subir imágenes o zip"], ["orden-img", "Revisar qué imagen va en cada sitio"]], manual: "Ya están todas las imágenes" });
   pasos.push({ id: "maquetar", t: "Maqueta el PDF con Claude", d: "Copia el encargo de maquetación y pégalo en el hilo del libro (adjunta el zip con las imágenes originales). Claude te devuelve el enlace de Drive del PDF de lectura: pégalo aquí.", ok: !!driveId(l.pdf), acc: [["copiar-maq", "Copiar encargo de maquetación"]], campo: "pdf" });
-  pasos.push({ id: "revisar", t: "Revisa el PDF y dalo por terminado", d: "Léelo entero. Las correcciones se piden en el hilo del libro; Claude te da un enlace nuevo que pegas en «Editar datos». Cuando esté bien, márcalo como terminado.", ok: MANUALES.includes(l.estado), acc: [["leer", "Leer el PDF"], ["estado:Terminado", "Marcar como terminado"]] });
+  pasos.push({ id: "revisar", t: "Revisión final del PDF y terminado", d: "Pulsa «🔍 Revisión final»: copias el encargo, lo pegas en el hilo del libro con el PDF adjunto y pegas en la app lo que te diga Claude. Si hay fallos, la app te da el encargo para corregirlos; cuando salga sin fallos, dalo por terminado.", ok: MANUALES.includes(l.estado) && revisadoOk(l), acc: [["revfinal", "🔍 Revisión final"], ["leer", "Leer el PDF"]] });
   pasos.push({ id: "publicar", t: "Publícalo", d: "Prepara la ficha de venta (descripción, palabras clave, categorías, precio) con «🛒 Ficha de venta», cópiala en KDP y sube allí el PDF de imprenta. Cuando esté publicado, ponlo a la venta.", ok: l.estado === "A la venta", acc: [["venta", "🛒 Ficha de venta"], ["estado:A la venta", "Poner a la venta"]] });
   return pasos;
 }
@@ -946,8 +946,9 @@ async function guiaAccion(l, c) {
   if (c === "orden-img") return ordenarImagenes(la);
   if (c === "leer") return abrirLectura(la);
   if (c === "venta") return abrirVenta(la);
+  if (c === "revfinal") return abrirRevisionFinal(la);
   if (c.startsWith("pz:")) return abrirPieza(la, c.slice(3));
-  if (c.startsWith("estado:")) { if (MANUALES.includes(c.slice(7)) && !puedeTerminar(la)) return; await guardar("libros", { ...la, estado: c.slice(7) }); GUIA_UI.ver = null; return render(); }
+  if (c.startsWith("estado:")) { if (MANUALES.includes(c.slice(7)) && !puedeTerminar(la)) return; if (c.slice(7) === "A la venta" && !puedeVender(la)) return; await guardar("libros", { ...la, estado: c.slice(7) }); GUIA_UI.ver = null; return render(); }
   if (c === "guardar-criterio" || c === "guardar-pdf") {
     const v = $("#guiaCampo").value.trim(); if (!v) return toast("Pega primero el texto");
     if (c === "guardar-pdf" && !driveId(v)) return toast("Ese enlace no parece de Drive. Cópialo desde «Compartir» en Drive.");
@@ -1128,7 +1129,7 @@ function vistaLibro(l) {
       </div>
       ${(() => { const si = situacion(l), k = ESTADOS.indexOf(si.estado); return `<div class="camino">${ESTADOS.map((e, j) => `<span class="${j < k ? "hecho" : j === k ? "on" : ""}">${j < k ? "✓ " : ""}${esc(e)}</span>`).join("")}</div>
 `; })()}
-      <p class="acciones"><button class="b grande" id="leer">${ico("catalogo")}${driveId(l.pdf) ? "Leer" : "Ver el libro"}</button> <button class="b b2" id="subirImgs">${ico("imagenes")}Subir imágenes o zip</button>${piezasDeLibro(l).some(p => p !== "Portada" && imagenPieza(l, p)) ? ` <button class="b b2" id="ordenImgs">${ico("imagenes")}Revisar imágenes</button>` : ""}<input type="file" id="fileImgs" accept="image/*,.zip,application/zip" multiple hidden> <button class="b b2" id="venta" title="Descripción, palabras clave, categorías y precio para Amazon KDP">🛒 Ficha de venta${faltaVenta(l).length ? "" : " ✓"}</button> <button class="b b2" id="editar">Editar datos</button>${puedeReeditar(l) ? ` <button class="b b2" data-reeditar="1" title="Crear una nueva edición tras cambiar textos o imágenes">↻ Reeditar</button>` : ""} <button class="b del" id="borrarL">Borrar</button></p>
+      <p class="acciones"><button class="b grande" id="leer">${ico("catalogo")}${driveId(l.pdf) ? "Leer" : "Ver el libro"}</button> <button class="b b2" id="subirImgs">${ico("imagenes")}Subir imágenes o zip</button>${piezasDeLibro(l).some(p => p !== "Portada" && imagenPieza(l, p)) ? ` <button class="b b2" id="ordenImgs">${ico("imagenes")}Revisar imágenes</button>` : ""}<input type="file" id="fileImgs" accept="image/*,.zip,application/zip" multiple hidden> ${driveId(l.pdf) ? `<button class="b b2" id="revFinal" title="Revisión exhaustiva del PDF final con Claude antes de publicar">🔍 Revisión final${revisadoOk(l) ? " ✓" : ""}</button> ` : ""}<button class="b b2" id="venta" title="Descripción, palabras clave, categorías y precio para Amazon KDP">🛒 Ficha de venta${faltaVenta(l).length ? "" : " ✓"}</button> <button class="b b2" id="editar">Editar datos</button>${puedeReeditar(l) ? ` <button class="b b2" data-reeditar="1" title="Crear una nueva edición tras cambiar textos o imágenes">↻ Reeditar</button>` : ""} <button class="b del" id="borrarL">Borrar</button></p>
       ${reedicionDe(l) ? `<p class="re-pend">↻ Reedición «${esc(reedicionDe(l).nueva)}» en marcha: pega en el hilo del libro el encargo de maquetación y, cuando tengas el PDF nuevo, guarda su enlace.</p>` : ""}${edicionesDe(l).length ? `<p class="re-hist">Ediciones anteriores: ${edicionesDe(l).map(e => driveId(e.pdf) ? `<a href="https://drive.google.com/file/d/${driveId(e.pdf)}/view" target="_blank" rel="noopener">${esc(e.edicion || "primera")}</a>` : esc(e.edicion || "primera")).join(" · ")}</p>` : ""}
     </div></section>
   ${avisoReedicion(l)}
@@ -1175,6 +1176,7 @@ function libroEventos() {
   const pt = $("#proponerTit"); if (pt) pt.onclick = () => abrirPieza(l, "Portada");
   $("#subirImgs").onclick = () => $("#fileImgs").click();
   $("#venta").onclick = () => abrirVenta(l);
+  const rvf = $("#revFinal"); if (rvf) rvf.onclick = () => abrirRevisionFinal(l);
   $("#fNuevaIdea").onsubmit = async e => { e.preventDefault(); const v = e.target.texto.value.trim(); if (!v) return;
     const ids = [...ideasDe(l), { texto: v, fecha: new Date().toISOString().slice(0, 10), integrada: false }];
     await guardar("libros", { ...l, ideas: JSON.stringify(ids) }); toast("Idea añadida al libro"); render(); };
@@ -1195,7 +1197,7 @@ function libroEventos() {
   const pc = $("#pegarCompletadas"); if (pc) pc.onclick = () => pegarCompletadas(l);
   $("#editar").onclick = () => { editando.libros = l; LIBRO = null; render(); scrollTo(0, 0); };
   $("#borrarL").onclick = async () => { if (!confirm("¿Borrar este libro?")) return; DB.libros = DB.libros.filter(x => x.id !== l.id); guardarLocal(); LIBRO = null; render(); if (API) try { await api({ action: "delete", tabla: "libros", id: l.id }); } catch (e) { estado("Error al borrar", "err"); } };
-  $("#main").querySelectorAll("[data-estado]").forEach(b => b.onclick = async () => { if (MANUALES.includes(b.dataset.estado) && !puedeTerminar(l)) return; const n = { ...l, estado: b.dataset.estado }; if (!n.estado) n.estado = situacion({ ...l, estado: "" }).estado; await guardar("libros", n); render(); });
+  $("#main").querySelectorAll("[data-estado]").forEach(b => b.onclick = async () => { if (MANUALES.includes(b.dataset.estado) && !puedeTerminar(l)) return; if (b.dataset.estado === "A la venta" && !puedeVender(l)) return; const n = { ...l, estado: b.dataset.estado }; if (!n.estado) n.estado = situacion({ ...l, estado: "" }).estado; await guardar("libros", n); render(); });
   sincronizarEstado(l).then(c => { if (c) render(); });
   $("#main").querySelectorAll("[data-pz]").forEach(el => el.onclick = () => abrirPieza(l, el.dataset.pz));
   $("#anadirPieza").onsubmit = async e => { e.preventDefault(); const n = e.target.pieza.value.trim().replace(/\s+/g, " "); if (!n) return;
@@ -2000,7 +2002,7 @@ async function instalar() { if (!INSTALAR) return; INSTALAR.prompt(); await INST
 if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 
 // ---------- actualizaciones: nueva versión de la app y datos frescos de la Sheet ----------
-const APP_V = "65"; // súbelo junto con version.json en cada publicación
+const APP_V = "66"; // súbelo junto con version.json en cada publicación
 // El número de versión se ve en la pantalla de entrada y bajo el nombre de la app en el menú
 [["#loginVersion", "Versión " + APP_V], ["#appVersion", "v" + APP_V]].forEach(([q, t]) => { const e = document.querySelector(q); if (e) e.textContent = t; });
 async function comprobarVersion() {
@@ -2199,6 +2201,100 @@ function leerPiezaAparte(l, pieza, alLibro, rehacer) {
   conectar(document, () => { m.classList.remove("abierto", "sobre-modal"); m.innerHTML = ""; document.body.style.overflow = ""; });
 }
 
+
+// ---------- Revisión final del PDF (antes de publicar) ----------
+// libros.revision = JSON {pdf, fecha, ok, fallos[], texto}. Vale solo para el PDF con el que se hizo (si cambia el enlace, hay que repetirla).
+const revisionDe = l => { try { return JSON.parse(l.revision || "{}"); } catch { return {}; } };
+const revisionVigente = l => { const r = revisionDe(l); return r.pdf && r.pdf === driveId(l.pdf) ? r : null; };
+const revisadoOk = l => { const r = revisionVigente(l); return !!(r && r.ok); };
+function puedeVender(l) {
+  if (!puedeTerminar(l)) return false;
+  if (revisadoOk(l)) return true;
+  toast(driveId(l.pdf) ? "Antes de ponerlo a la venta, pasa la «🔍 Revisión final» del PDF y que salga sin fallos" : "Antes de ponerlo a la venta hace falta el PDF final y su «🔍 Revisión final»");
+  return false;
+}
+function encargoRevisionFinal(l) {
+  return `REVISIÓN FINAL ANTES DE PUBLICAR · «${l.titulo}»${l.edicion ? " · edición " + l.edicion : ""}
+Te adjunto el PDF final del libro (${(TIPOS_LIBRO[l.tipo] || {}).nombre || l.tipo}, formato ${l.formato || "?"}, para Amazon KDP). Revísalo ENTERO, página a página, con ojo de corrector profesional y de maquetador. No resumas ni elogies: busca fallos.
+
+REVISA:
+1. Ortografía: tildes, mayúsculas, erratas, palabras repetidas o pegadas.
+2. Gramática y estilo: concordancias, tiempos verbales, frases cortadas o sin terminar, repeticiones cercanas.
+3. Puntuación y espacios: comillas «» coherentes, rayas de diálogo, espacios dobles, espacio antes de signo, puntos suspensivos, guiones de corte mal puestos.
+4. Coherencia: nombres de personajes y lugares, cifras, fechas, numeración de capítulos y apartados, referencias cruzadas, índice frente a títulos y páginas reales.
+5. Formato: títulos y subtítulos, líneas viudas y huérfanas, títulos solos al pie de página, páginas en blanco o casi vacías, saltos de página, sangrías, alineación, listas, tablas partidas.
+6. Estilos y colores: tipografías y tamaños coherentes, colores de títulos y recuadros iguales en todo el libro, contraste suficiente, recuadros 💡/🛠️/📌 bien cerrados.
+7. Imágenes: que correspondan a su capítulo y escena, sin texto incrustado, sin recortes raros, sin pixelado visible, bien colocadas.
+8. Preliminares y cubierta: portada, portadilla, página de copyright (ISBN, edición, año, sin huecos [ ]), dedicatoria, contraportada.
+9. Restos de trabajo: corchetes [ ], [comprobar], «por escribir», notas para el autor, texto de conversación con una IA.
+10. Requisitos de KDP: tamaño de página igual al formato, márgenes interiores suficientes, sangrado si hay fondos o imágenes al borde, sin marcas de corte.
+
+RESPONDE EXACTAMENTE CON ESTE FORMATO (la app lo lee):
+VEREDICTO: LISTO PARA PUBLICAR   (o)   VEREDICTO: HAY QUE CORREGIR
+=== FALLOS ===
+- Pág. N · Tipo de fallo · Dice: «…» → Debe decir: «…»
+(un fallo por línea, en orden de página; si no hay ninguno, escribe «- Ninguno»)
+=== RESUMEN ===
+Dos o tres líneas con lo más importante.`;
+}
+function encargoCorreccionFinal(l, r) {
+  return `CORRECCIONES DEL PDF FINAL · «${l.titulo}»
+En la revisión final salieron estos fallos:
+${(r.fallos || []).map(x => "- " + x).join("\n")}
+
+1. Corrígelos todos en la maquetación y rehaz el PDF de lectura y el de imprenta. Dame el enlace nuevo del PDF de lectura en Drive.
+2. Si algún fallo está en el TEXTO de una pieza (no solo en la maqueta), dame además el texto COMPLETO corregido de esa pieza, con la cabecera «=== PIEZA: nombre exacto de la pieza ===», para pegarlo en la app (la app es la referencia: el texto corregido tiene que quedar guardado allí).`;
+}
+function leerRevisionFinal(t) {
+  const txt = String(t || ""), v = (txt.match(/VEREDICTO:\s*([^\n]+)/i) || [])[1] || "";
+  const bloque = (txt.split(/={3,}\s*FALLOS\s*={3,}/i)[1] || "").split(/={3,}\s*RESUMEN/i)[0];
+  const fallos = bloque.split("\n").map(x => x.replace(/^\s*[-*•]\s*/, "").trim()).filter(x => x && !/^ninguno\.?$/i.test(x) && !/^\(/.test(x));
+  const resumen = ((txt.split(/={3,}\s*RESUMEN\s*={3,}/i)[1]) || "").trim();
+  if (!v && !fallos.length) return null;
+  return { ok: /listo/i.test(v) && !/corregir/i.test(v) && !fallos.length, fallos, resumen, veredicto: v.trim() };
+}
+function abrirRevisionFinal(l0) {
+  const m = $("#modal"), l = () => DB.libros.find(x => x.id === l0.id) || l0;
+  const pintar = () => {
+    const lb = l(), id = driveId(lb.pdf), r = revisionVigente(lb), vieja = !r && revisionDe(lb).pdf;
+    const sit = !id ? ["pendiente", "⏳", "Primero hace falta el PDF final", "Pega el enlace de Drive del PDF de lectura en «Editar datos» (o en el paso «Maqueta el PDF» de la guía) y vuelve aquí."]
+      : !r ? ["pendiente", "🔍", vieja ? "El PDF ha cambiado: hay que revisarlo otra vez" : "Falta la revisión final", "1) Descarga el PDF → 2) copia el encargo y pégalo en el hilo del libro en Claude, adjuntando el PDF → 3) pega aquí su respuesta."]
+      : r.ok ? ["libro", "✅", "Revisado sin fallos: listo para publicar", `Revisión del ${fechaCorta(r.fecha)}. Ya puedes darlo por terminado y publicarlo.`]
+      : ["arreglar", "🔧", `La revisión encontró ${r.fallos.length} ${r.fallos.length === 1 ? "fallo" : "fallos"}`, "1) Copia el encargo de corrección y pégalo en el hilo del libro → 2) pega en la app los textos corregidos que te dé → 3) guarda el enlace del PDF nuevo → 4) vuelve a pasar la revisión."];
+    m.innerHTML = `<div class="modal-caja revision-final"><button class="cerrar" aria-label="Cerrar">×</button>
+      <p class="eyebrow">${esc(lb.titulo)}</p><h2>🔍 Revisión final del PDF</h2>
+      <div class="pe-situacion ${sit[0]}"><span class="pe-sit-ico">${sit[1]}</span><div><b>${esc(sit[2])}</b><p>${esc(sit[3])}</p></div></div>
+      ${r && !r.ok ? `<section class="vt-paso"><p class="paso"><b>1</b> Arregla los fallos con Claude ${donde("claude")}</p><ol class="rf-fallos">${r.fallos.map(x => `<li>${esc(x)}</li>`).join("")}</ol>${r.resumen ? `<p class="nota">${esc(r.resumen)}</p>` : ""}
+        <p class="pe-botones"><button class="b" id="rfCorregir">${ico("copiar")}Copiar encargo de corrección</button><a class="b b2" href="https://claude.ai/new" target="_blank" rel="noopener">Abrir Claude</a></p>
+        <p class="paso"><b>2</b> Pega los textos corregidos y guarda el PDF nuevo ${donde("app")}</p>
+        <p class="pe-botones"><button class="b b2" id="rfTextos">Pegar textos corregidos</button><button class="b b2" id="rfPdf">Guardar enlace del PDF nuevo</button></p></section>` : ""}
+      ${r && r.ok ? `<section class="vt-paso"><ul class="rf-ok"><li>✅ Sin fallos de ortografía, gramática, formato, espacios, colores ni estilos.</li>${r.resumen ? `<li>${esc(r.resumen)}</li>` : ""}</ul>
+        <p class="pe-botones">${["Terminado", "A la venta"].includes(lb.estado) ? "" : `<button class="b grande" id="rfTerminar">✅ Darlo por terminado</button>`}<button class="b b2" id="rfVenta">🛒 Ficha de venta</button></p></section>` : ""}
+      ${id && !r ? `<section class="vt-paso"><p class="paso"><b>1</b> Descarga el PDF final ${donde("drive")}</p>
+        <p class="pe-botones"><a class="b b2" href="https://drive.google.com/file/d/${id}/view" target="_blank" rel="noopener">Abrir el PDF en Drive</a></p>
+        <p class="paso"><b>2</b> Copia el encargo y pégalo en el hilo del libro en Claude, con el PDF adjunto ${donde("claude")}</p>
+        <p class="pe-botones"><button class="b" id="rfEncargo">${ico("copiar")}Copiar encargo de revisión</button><a class="b b2" href="https://claude.ai/new" target="_blank" rel="noopener">Abrir Claude</a></p>
+        <p class="paso"><b>3</b> Pega aquí la respuesta de Claude ${donde("app")}</p>
+        <textarea id="rfPegar" class="pe-texto" placeholder="⬇ PEGA AQUÍ la respuesta de Claude (empieza por «VEREDICTO: …»)"></textarea>
+        <p><button class="b grande" id="rfGuardar">Guardar la revisión</button></p></section>` : ""}
+      ${r ? `<p class="muted"><button class="link" id="rfRepetir">↺ Repetir la revisión</button></p>` : ""}</div>`;
+    m.querySelector(".cerrar").onclick = cerrar; m.onclick = e => { if (e.target === m) cerrar(); };
+    const on = (sel, fn) => { const b = $(sel); if (b) b.onclick = fn; };
+    on("#rfEncargo", () => { navigator.clipboard.writeText(encargoRevisionFinal(l())); $("#rfPegar").classList.add("pega-aqui"); toast("Encargo copiado: pégalo en el hilo del libro y adjunta el PDF"); });
+    on("#rfGuardar", async () => { const res = leerRevisionFinal($("#rfPegar").value); if (!res) return toast("No encuentro «VEREDICTO:» ni la lista de fallos: pega la respuesta completa de Claude");
+      await guardar("libros", { ...l(), revision: JSON.stringify({ ...res, pdf: driveId(l().pdf), fecha: new Date().toISOString() }) }, true);
+      toast(res.ok ? "✅ Revisión guardada: sin fallos" : `Revisión guardada: ${res.fallos.length} fallos por corregir`); pintar(); });
+    on("#rfCorregir", () => { navigator.clipboard.writeText(encargoCorreccionFinal(l(), revisionVigente(l()))); toast("Encargo copiado: pégalo en el hilo de este libro en Claude"); });
+    on("#rfTextos", () => pegarCompletadas(l()));
+    on("#rfPdf", async () => { const v = prompt("Pega el enlace de Drive del PDF nuevo"); if (!v) return; if (!driveId(v)) return toast("Ese enlace no parece de Drive");
+      await guardar("libros", conPdf(l(), v.trim()), true); toast("PDF nuevo guardado: ahora pasa la revisión otra vez"); pintar(); });
+    on("#rfRepetir", async () => { await guardar("libros", { ...l(), revision: "" }, true); pintar(); });
+    on("#rfTerminar", async () => { if (!puedeTerminar(l())) return; await guardar("libros", { ...l(), estado: "Terminado" }, true); toast("✅ Libro terminado"); pintar(); });
+    on("#rfVenta", () => abrirVenta(l()));
+  };
+  const cerrar = () => { m.classList.remove("abierto"); m.onclick = null; render(); };
+  pintar(); m.classList.add("abierto");
+}
 
 // ---------- Ficha de venta (Amazon KDP) ----------
 // libros.venta = JSON con los datos que pide KDP. Procedimiento habitual: encargo → Claude → pegar → revisar campos → copiar a KDP.
