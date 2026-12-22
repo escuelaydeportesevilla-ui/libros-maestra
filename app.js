@@ -853,6 +853,8 @@ const AL_FINAL = /^(Portada|Contraportada|Página de copyright|Índice|Perfil)/;
 // libro = dada por buena (hecha) y sin avisos · revisar = tiene texto pero falta su visto bueno (o tiene avisos) · pendiente = sin texto
 function estadoClaro(l, x) {
   const p = progreso(l), tx = textoPieza(l, x), av = tx ? revisarPieza(l, x, tx.contenido) : [], hecha = p.de(x) === "hecho";
+  // Marcada como hecha pero sin texto guardado en la app (y sin PDF que la contenga): no hay nada que leer, sigue pendiente
+  if (hecha && !tx && !driveId(l.pdf) && x !== "Portada") return { k: "pendiente", ico: "⏳", txt: "Pendiente: el texto no está guardado en la app", av };
   if (hecha && !av.length) return { k: "libro", ico: "✅", txt: "En el libro" + (tx && tx.fecha ? " desde el " + fechaCorta(tx.fecha) : ""), av };
   if (av.length) return { k: "arreglar", ico: "🔧", txt: "Hay que arreglarla", av };
   if (tx || hecha) return { k: "leer", ico: "👀", txt: "Escrita y sin fallos: solo falta que la leas", av };
@@ -2004,7 +2006,7 @@ async function instalar() { if (!INSTALAR) return; INSTALAR.prompt(); await INST
 if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 
 // ---------- actualizaciones: nueva versión de la app y datos frescos de la Sheet ----------
-const APP_V = "75"; // súbelo junto con version.json en cada publicación
+const APP_V = "76"; // súbelo junto con version.json en cada publicación
 // El número de versión se ve en la pantalla de entrada y bajo el nombre de la app en el menú
 // ---------- «⚠️ Algo no funciona»: copia un informe para pegarlo en el hilo del libro ----------
 const ERRORES_APP = [];
@@ -2533,7 +2535,8 @@ function abrirPieza(l0, pieza) {
       <div class="pe-pasos solo">
         ${modo === "portada" ? `<section class="pe-escribir"><p class="paso"><b>1</b> ¿Sin título claro? Pide propuestas a Claude <span class="muted">· opcional</span> ${donde("claude")}</p>
           <p class="pe-botones"><button class="b b2" id="peCopiar">${ico("copiar")}Copiar encargo</button><a class="b b2" href="https://claude.ai/new" target="_blank" rel="noopener">Abrir Claude</a></p>
-          <details><summary>Ver el encargo completo</summary><pre id="pePrompt"></pre></details><textarea id="peNotas" hidden></textarea></section>`
+          <details><summary>Ver el encargo completo</summary><pre id="pePrompt"></pre></details><textarea id="peNotas" hidden></textarea>
+          ${tx ? `<p class="pe-botones"><button class="b b2" id="peLeer">📖 Leer el texto de la portada</button></p>` : ""}</section>`
         : modo === "escribir" ? `<section class="pe-escribir">
           <p class="paso"><b>1</b> ${ec.k === "arreglar" && !rehaciendo ? "Copia el encargo para arreglarla" : "Copia el encargo"} y pégalo en el hilo del libro en Claude ${donde("claude")}</p>
           <label>Indicaciones tuyas para Claude (opcional)<textarea id="peNotas" rows="2" placeholder="Por ejemplo: que incluya un caso práctico de un campamento de verano">${esc(m.dataset.notas || "")}</textarea></label>
