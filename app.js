@@ -2008,7 +2008,7 @@ async function instalar() { if (!INSTALAR) return; INSTALAR.prompt(); await INST
 if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 
 // ---------- actualizaciones: nueva versión de la app y datos frescos de la Sheet ----------
-const APP_V = "77"; // súbelo junto con version.json en cada publicación
+const APP_V = "78"; // súbelo junto con version.json en cada publicación
 // El número de versión se ve en la pantalla de entrada y bajo el nombre de la app en el menú
 // ---------- «⚠️ Algo no funciona»: copia un informe para pegarlo en el hilo del libro ----------
 const ERRORES_APP = [];
@@ -2260,6 +2260,7 @@ REVISA:
 8. Preliminares y cubierta: portada, portadilla, página de copyright (ISBN, edición, año, sin huecos [ ]), dedicatoria, contraportada.
 9. Restos de trabajo: corchetes [ ], [comprobar], «por escribir», notas para el autor, texto de conversación con una IA.
 10. Requisitos de KDP: tamaño de página igual al formato, márgenes interiores suficientes, sangrado si hay fondos o imágenes al borde, sin marcas de corte.
+11. MAQUETACIÓN COMPLETA: que TODO el texto de la app esté en el PDF. Compara pieza a pieza el PDF con los «TEXTOS DEL LIBRO EN LA APP» que van al final de este encargo: piezas que falten, párrafos, líneas o palabras perdidas o cortadas, sobre todo en los cambios de página (lee siempre el final de cada página junto con el principio de la siguiente: la frase tiene que seguir bien), listas o tablas incompletas, recuadros sin su texto. Cada texto que falte o esté cortado es un fallo: di la página y qué falta.
 
 NO SON FALLOS DEL PDF (van aparte, en «PENDIENTES PARA PUBLICAR», y no impiden el «LISTO»): el ISBN que KDP aún no ha asignado, que a KDP se sube el interior de imprenta y no este PDF de lectura, la cubierta envolvente con lomo, la ficha de venta y cualquier otro trámite de la publicación. El veredicto juzga solo este PDF: si su único problema son esos pendientes, el veredicto es LISTO PARA PUBLICAR.
 
@@ -2271,7 +2272,15 @@ VEREDICTO: LISTO PARA PUBLICAR   (o)   VEREDICTO: HAY QUE CORREGIR
 === PENDIENTES PARA PUBLICAR ===
 - trámites que no son fallos del PDF (ISBN, interior de imprenta, cubierta envolvente…), o «- Ninguno»
 === RESUMEN ===
-Dos o tres líneas con lo más importante.`;
+Dos o tres líneas con lo más importante.
+
+${textosParaRevision(l)}`;
+}
+// Textos vigentes de cada pieza (la app es la referencia), para comprobar que la maqueta no ha perdido nada
+function textosParaRevision(l) {
+  const ps = piezasDeLibro(l).filter(x => !/^Prompts de imágenes/.test(x)).map(x => [x, textoPieza(l, x)]).filter(([, t]) => t && String(t.contenido || "").trim());
+  if (!ps.length) return "TEXTOS DEL LIBRO EN LA APP: no hay textos guardados en la app; revisa la integridad solo con el índice y la continuidad entre páginas.";
+  return `TEXTOS DEL LIBRO EN LA APP (${ps.length} piezas; son la referencia: todo esto tiene que estar en el PDF)\n\n` + ps.map(([x, t]) => `=== TEXTO DE LA APP: ${x} ===\n${String(t.contenido).trim()}`).join("\n\n") + "\n\n(Fin de los textos. Recuerda: responde SOLO con el formato VEREDICTO / FALLOS / PENDIENTES / RESUMEN de arriba.)";
 }
 function encargoCorreccionFinal(l, r) {
   return `CORRECCIONES DEL PDF FINAL · «${l.titulo}»
@@ -2279,7 +2288,8 @@ En la revisión final salieron estos fallos:
 ${(r.fallos || []).map(x => "- " + x).join("\n")}
 
 1. Corrígelos todos en la maquetación y rehaz el PDF de lectura y el de imprenta. Dame el enlace nuevo del PDF de lectura en Drive.
-2. Si algún fallo está en el TEXTO de una pieza (no solo en la maqueta), dame además el texto COMPLETO corregido de esa pieza, con la cabecera «=== PIEZA: nombre exacto de la pieza ===», para pegarlo en la app (la app es la referencia: el texto corregido tiene que quedar guardado allí).`;
+2. Si algún fallo está en el TEXTO de una pieza (no solo en la maqueta), dame además el texto COMPLETO corregido de esa pieza, con la cabecera «=== PIEZA: nombre exacto de la pieza ===», para pegarlo en la app (la app es la referencia: el texto corregido tiene que quedar guardado allí).
+3. Antes de darme el PDF nuevo, comprueba que está TODO el texto de la app: ninguna pieza, párrafo, línea ni palabra perdida o cortada, sobre todo al pasar de página (el final de cada página tiene que enlazar bien con el principio de la siguiente).`;
 }
 function leerRevisionFinal(t) {
   const txt = String(t || ""), v = (txt.match(/VEREDICTO:\s*([^\n]+)/i) || [])[1] || "";
