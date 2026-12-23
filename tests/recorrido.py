@@ -1,5 +1,3 @@
-# Recorrido completo de un libro de prueba (idea → piezas → revisión final → ficha de venta → a la venta).
-# Uso: python3 -m http.server 8767 en la raíz del repo y luego python3 tests/recorrido.py. Debe acabar en «SIN FALLOS».
 import json, re
 from playwright.sync_api import sync_playwright
 DB={"libros":[],"autores":[{"id":"a1","nombre":"Autor Prueba"}],"sagas":[],"ninos":[],"personajes":[],"textos":[]}
@@ -35,6 +33,9 @@ with sync_playwright() as p:
     pg.screenshot(path="e2e_01_ficha.png")
     sig=pg.evaluate(f"(siguientePieza(DB.libros.find(x=>x.id==='{lid}'))||{{}}).pieza"); ok("siguiente pieza propuesta", bool(sig), sig)
     # 2 escribir cada pieza de texto por el editor: pendiente → copiar encargo → pegar → al libro y siguiente
+    # el siguiente paso único: abrir el hilo (manual) → título (Portada) → piezas
+    if pg.locator(".el-siguiente [data-sig=hecho]").count(): pg.click(".el-siguiente [data-sig=hecho]"); pg.wait_for_timeout(400)
+    ok("siguiente paso tras abrir el hilo = título", "título" in pg.locator(".el-siguiente b").first.inner_text(), pg.locator(".el-siguiente b").first.inner_text())
     pg.locator(".el-siguiente button").first.click(); pg.wait_for_timeout(400)
     vistas=set(); n=0
     while n<40:
@@ -124,7 +125,8 @@ with sync_playwright() as p:
     ok("ficha de venta completa", pg.evaluate(f"faltaVenta(DB.libros.find(x=>x.id==='{lid}')).length")==0)
     # 9 a la venta
     ok("puede ponerse a la venta", pg.evaluate(f"puedeVender(DB.libros.find(x=>x.id==='{lid}'))")==True)
-    b=pg.locator('[data-estado="A la venta"]')
+    ok("siguiente paso = publicar", "Publícalo" in pg.locator(".el-siguiente b").first.inner_text(), pg.locator(".el-siguiente b").first.inner_text())
+    b=pg.locator('.el-siguiente [data-sig="estado:A la venta"]'); ok("botón poner a la venta en el siguiente paso", b.count()==1)
     if b.count(): b.first.click(); pg.wait_for_timeout(500)
     st=L(); ok("a la venta", st["estado"]=="A la venta", st["estado"])
     pg.screenshot(path="e2e_03_venta.png")

@@ -142,7 +142,7 @@ function marcarUltimo(libro, que) {
   guardarEstado("u_" + libro, libro, "Último trabajo", { ...que, fecha: new Date().toISOString() });
 }
 function ultimoLibro() {
-  const us = DB.textos.filter(t => t.clase === "estado" && /^u_/.test(t.id) && DB.libros.some(l => l.id === t.libro && !["Terminado", "A la venta"].includes(l.estado)));
+  const us = DB.textos.filter(t => t.clase === "estado" && /^u_/.test(t.id) && DB.libros.some(l => l.id === t.libro && l.estado !== "A la venta"));
   const u = us.sort((a, b) => (b.fecha || "").localeCompare(a.fecha || ""))[0];
   return u ? { l: DB.libros.find(l => l.id === u.libro), ...estadoDe(u.id) } : null;
 }
@@ -201,17 +201,17 @@ function progreso(l) {
 const MANUALES = ["Terminado", "A la venta"];
 function situacion(l) {
   const p = progreso(l), esImg = x => /^Prompts de imágenes/.test(x);
-  const textos = p.piezas.filter(x => !esImg(x)), faltan = textos.filter(x => p.de(x) !== "hecho");
+  const textos = p.piezas.filter(x => !esImg(x)), r = resumenPiezas(l), faltan = [...r.arreglar, ...r.leer, ...r.pendiente];
   const empezado = p.piezas.some(x => p.de(x) !== "pendiente") || DB.textos.some(t => t.libro === l.id && t.clase === "texto");
   const imgs = p.piezas.filter(esImg).filter(x => p.de(x) !== "hecho"), sinPortada = !portadaImg(l);
   if (MANUALES.includes(l.estado) && problemasLibro(l).length) return { estado: "Revisión", que: `Estaba como «${l.estado}», pero ${problemasLibro(l).length === 1 ? "una pieza tiene" : problemasLibro(l).length + " piezas tienen"} avisos sin resolver. Resuélvelos y vuelve a marcarlo.`, bloqueado: l.estado };
   // Si se revisó un PDF y luego se cambió por otro, hay que revisar el nuevo antes de seguir como terminado
-  if (MANUALES.includes(l.estado) && driveId(l.pdf) && revisionDe(l).pdf && !revisionVigente(l)) return { estado: "Revisión", que: "Has guardado un PDF nuevo: pasa la «🔍 Revisión final» sobre él. Cuando salga sin fallos, vuelve a darlo por terminado." };
-  if (MANUALES.includes(l.estado)) return { estado: l.estado, que: l.estado === "Terminado" ? "Listo para imprenta. Cuando lo publiques, ponlo a la venta." : "Publicado y a la venta." };
+  if (MANUALES.includes(l.estado) && driveId(l.pdf) && (revisionDe(l).pdf || l.pdf_fecha) && !revisionVigente(l)) return { estado: "Revisión", que: "Has guardado un PDF nuevo: pasa la «🔍 Revisión final» sobre él. Cuando salga sin fallos, vuelve a darlo por terminado." };
+  if (MANUALES.includes(l.estado)) return { estado: l.estado, que: l.estado === "Terminado" ? "Maquetado y revisado. Siguiente: publicarlo en Amazon KDP y, cuando esté publicado, ponerlo «A la venta»." : "Publicado y a la venta." };
   if (!empezado) return { estado: "Idea", que: "Abre la primera pieza y escríbela con Claude: el libro pasará a «Escribiendo»." };
-  if (faltan.length) return { estado: "Escribiendo", que: `Faltan ${faltan.length} de ${textos.length} piezas de texto. Cuando las termines, pasará a «Ilustrando».` };
+  if (faltan.length) return { estado: "Escribiendo", que: `Faltan ${faltan.length} de ${piezasTexto(l).length} piezas de texto en el libro (por escribir, leer o arreglar). Cuando estén todas, pasará a «Ilustrando».` };
   if ((imgs.length || sinPortada) && !driveId(l.pdf)) return { estado: "Ilustrando", que: `Textos terminados. Falta ${[sinPortada ? "subir la imagen de portada" : "", imgs.length ? "terminar los prompts de imágenes" : ""].filter(Boolean).join(" y ")}.` };
-  if (!driveId(l.pdf)) return { estado: "Maquetando", que: "Todo escrito e ilustrado. Cuando tengas el PDF maquetado, pega su enlace de Drive en «Editar datos»." };
+  if (!driveId(l.pdf)) return { estado: "Maquetando", que: "Todo escrito e ilustrado. Siguiente: maquetar el PDF con Claude y pegar aquí su enlace de Drive." };
   return { estado: "Revisión", que: revisadoOk(l) ? "PDF revisado sin fallos: márcalo como terminado." : "Pasa la «🔍 Revisión final» del PDF. Cuando salga sin fallos, márcalo como terminado." };
 }
 // Piezas con avisos o sin visto bueno: mientras haya alguna, el libro no puede estar «Terminado» ni «A la venta»
@@ -223,7 +223,9 @@ async function sincronizarEstado(l) {
   if (si.bloqueado) { const pr = progreso(l), st = { ...leerPiezas(l) }; pr.piezas.forEach(x => { if (!st[x]) st[x] = pr.de(x); }); await guardar("libros", { ...l, estado: e, piezas_estado: JSON.stringify(st) }, true); toast(`«${l.titulo}» deja de estar «${si.bloqueado}»: tiene avisos sin resolver`); return true; }
   await guardar("libros", { ...l, estado: e }, true); return true;
 }
-function puedeTerminar(l) { const pb = problemasLibro(l); if (!pb.length) return true;
+function puedeTerminar(l) { const pb = problemasLibro(l);
+  if (!pb.length && !(driveId(l.pdf) && revisadoOk(l))) { toast(driveId(l.pdf) ? "Aún no: falta la «🔍 Revisión final» del PDF sin fallos" : "Aún no: falta el PDF maquetado y su revisión final"); return false; }
+  if (!pb.length) return true;
   toast(`Aún no: ${pb.length === 1 ? "queda 1 pieza" : "quedan " + pb.length + " piezas"} con avisos o sin tu visto bueno (${pb.slice(0, 3).join(", ")}${pb.length > 3 ? "…" : ""})`); return false; }
 async function sincronizarTodos() { let c = false; for (const l of [...DB.libros]) c = (await sincronizarEstado(l)) || c; if (c && !$("#modal").classList.contains("abierto")) render(); }
 let LIBRO = null;
@@ -707,7 +709,7 @@ function cambiosDesdeEdicion(l) {
   const uno = c => [...new Set(nuevos.filter(t => t.clase === c).map(t => t.tipo))].sort((a, b) => piezasDeLibro(l).indexOf(a) - piezasDeLibro(l).indexOf(b));
   return { textos: uno("texto"), imagenes: uno("imagen") };
 }
-const puedeReeditar = l => !!driveId(l.pdf) || MANUALES.includes(l.estado);
+const puedeReeditar = l => MANUALES.includes(l.estado);
 function siguienteEdicion(ed) {
   ed = String(ed || "").trim();
   if (/v\s*\d+/i.test(ed)) return ed.replace(/v\s*(\d+)/i, (m, n) => "v" + (Number(n) + 1));
@@ -879,8 +881,8 @@ function ordenEscritura(l, desde) {
 }
 function pasosGuia(l) {
   const p = progreso(l), si = situacion(l), g = guiaDe(l), k = ESTADOS.indexOf(si.estado), pasado = e => k > ESTADOS.indexOf(e);
-  const textos = p.piezas.filter(x => !/^Prompts de imágenes/.test(x)), hechas = textos.filter(x => p.de(x) === "hecho").length;
-  const sig = ordenEscritura(l)[0];
+  // Mismo criterio que el panel «El libro, pieza a pieza»: una pieza está hecha cuando está en el libro (sin avisos)
+  const textos = piezasTexto(l), hechas = resumenPiezas(l).libro.length, sgP = siguientePieza(l), sig = sgP && sgP.pieza;
   const pasos = [];
   if (l.borrador) {
     pasos.push({ id: "analizar", t: "Analiza tu borrador con Claude", d: "Copia el encargo y pégalo en el hilo de este libro en Claude (si no lo tienes, ábrelo nuevo). Claude te dirá qué conservar, qué falta, el índice completo y te dará un «criterio propio» con tu voz.", ok: !!g.analizar || !!String(l.criterio || "").trim(), acc: [["copiar-analisis", "Copiar encargo «Analizar mi borrador»"], ["claude", "Abrir Claude"]], manual: "Ya lo he pegado en Claude" });
@@ -891,13 +893,15 @@ function pasosGuia(l) {
   }
   pasos.push({ id: "titulo", t: "Elige el título y el lema", d: "Abre la Portada, copia su encargo y pídele a Claude propuestas. Escribe las elegidas en el paso 4 de la Portada: pasan a todo el libro.", ok: (!l.titulo_auto && !!String(l.lema || "").trim()) || p.de("Portada") === "hecho", acc: [["pz:Portada", "Abrir «Portada»"]] });
   if (ideasDe(l).some(i => !i.integrada)) pasos.push({ id: "ideas", t: "Encaja la idea nueva en el libro", d: "Copia el encargo «Reorganizar el libro» y pégalo en el hilo del libro. Cuando lo tengas reorganizado, pulsa «Ya está reorganizado» en la ficha.", ok: false, acc: [["reorg", "Copiar encargo"]] });
-  pasos.push({ id: "escribir", t: `Escribe las piezas · ${hechas} de ${textos.length} hechas`, d: sig ? `Ahora toca «${sig}». Dentro de la pieza: 1) «Copiar encargo» → 2) pégalo en el hilo del libro en Claude → 3) pega aquí la versión final y pulsa «Hecha y siguiente».${l.borrador ? " Si la pieza ya tiene texto de tu borrador, el encargo le pide a Claude que lo revise y lo complete con tu voz." : ""}` : "Todas las piezas están escritas.", ok: !sig, acc: sig ? [["pz:" + sig, `Abrir «${sig}»`]] : [] });
+  pasos.push({ id: "escribir", t: `Escribe las piezas · ${hechas} de ${textos.length} en el libro`, d: sig ? `Ahora toca «${sig}»: ${sgP.que}` : "Todas las piezas de texto están en el libro.", ok: !sig, acc: sig ? [["pz:" + sig, `${sgP.k === "arreglar" ? "Arreglar" : sgP.k === "leer" ? "Leer" : "Escribir"} «${sig}»`]] : [] });
   pasos.push({ id: "ilustrar", t: "Ilustra el libro con ChatGPT", d: "En «Prompts de imágenes» copia el mensaje para ChatGPT, pégalo allí y escribe «sigue» para cada imagen. Descarga las imágenes (o un zip) y súbelas aquí: la app las coloca solas por su nombre.", ok: !!g.ilustrar || pasado("Ilustrando"), acc: [["imagenes", "Ir a Prompts de imágenes"], ["subir", "Subir imágenes o zip"], ["orden-img", "Revisar qué imagen va en cada sitio"]], manual: "Ya están todas las imágenes" });
-  pasos.push({ id: "maquetar", t: "Maqueta el PDF con Claude", d: "Copia el encargo de maquetación y pégalo en el hilo del libro (adjunta el zip con las imágenes originales). Claude te devuelve el enlace de Drive del PDF de lectura: pégalo aquí.", ok: !!driveId(l.pdf), acc: [["copiar-maq", "Copiar encargo de maquetación"]], campo: "pdf" });
-  pasos.push({ id: "revisar", t: "Revisión final del PDF y terminado", d: "Pulsa «🔍 Revisión final»: copias el encargo, lo pegas en el hilo del libro con el PDF adjunto y pegas en la app lo que te diga Claude. Si hay fallos, la app te da el encargo para corregirlos; cuando salga sin fallos, dalo por terminado.", ok: MANUALES.includes(l.estado) && revisadoOk(l), acc: [["revfinal", "🔍 Revisión final"], ["leer", "Leer el PDF"]] });
-  pasos.push({ id: "publicar", t: "Publícalo", d: "Prepara la ficha de venta (descripción, palabras clave, categorías, precio) con «🛒 Ficha de venta», cópiala en KDP y sube allí el PDF de imprenta. Cuando esté publicado, ponlo a la venta.", ok: l.estado === "A la venta", acc: [["venta", "🛒 Ficha de venta"], ["estado:A la venta", "Poner a la venta"]] });
+  pasos.push({ id: "maquetar", t: "Maqueta el PDF con Claude", d: "Copia el encargo de maquetación y pégalo en el hilo del libro (adjunta el zip con las imágenes originales). Claude te devuelve el enlace de Drive del PDF de lectura: pégalo aquí.", ok: !!driveId(l.pdf), acc: [["copiar-maq", "Copiar encargo de maquetación"], ["pedir-pdf", "Ya tengo el PDF: pegar el enlace"]], campo: "pdf" });
+  pasos.push({ id: "revisar", t: revisadoOk(l) ? "Dalo por terminado" : "Revisión final del PDF", d: revisadoOk(l) ? "La revisión final del PDF ha salido sin fallos. Pulsa «Darlo por terminado» y pasarás a publicarlo." : "Pulsa «🔍 Revisión final»: copias el encargo, lo pegas en el hilo del libro con el PDF adjunto y pegas en la app lo que te diga Claude. Si hay fallos, la app te da el encargo para corregirlos; cuando salga sin fallos, dalo por terminado.", ok: MANUALES.includes(l.estado) && (revisadoOk(l) || (!revisionDe(l).pdf && !l.pdf_fecha)), acc: revisadoOk(l) ? [["estado:Terminado", "✅ Darlo por terminado"], ["revfinal", "Ver la revisión"]] : [["revfinal", "🔍 Revisión final"], ["leer", "Leer el PDF"]] });
+  pasos.push({ id: "publicar", t: "Publícalo", d: "Prepara la ficha de venta (descripción, palabras clave, categorías, precio) con «🛒 Ficha de venta», cópiala en KDP y sube allí el PDF de imprenta. Cuando esté publicado, ponlo a la venta.", ok: l.estado === "A la venta", acc: faltaVenta(l).length ? [["venta", "🛒 Ficha de venta"]] : [["venta", "🛒 Ficha de venta ✓"], ["estado:A la venta", "Ya está publicado: poner a la venta"]] });
   return pasos;
 }
+// EL siguiente paso del libro, el mismo en la ficha, la guía e Inicio
+function pasoSiguiente(l) { const { pasos, auto } = guiaActual(l); return auto >= 0 ? pasos[auto] : null; }
 function guiaActual(l) {
   const pasos = pasosGuia(l), g = guiaDe(l); let salt = g.saltados || [];
   let auto = pasos.findIndex(x => !x.ok && !salt.includes(x.id));
@@ -951,6 +955,8 @@ async function guiaAccion(l, c) {
   if (c === "orden-img") return ordenarImagenes(la);
   if (c === "leer") return abrirLectura(la);
   if (c === "venta") return abrirVenta(la);
+  if (c === "ver-guia") { if (!guiaActiva(la)) await guardarGuia(la, { estado: "activo" }); GUIA_UI.ver = null; render(); return scrollTo({ top: 0, behavior: "smooth" }); }
+  if (c === "pedir-pdf") { const v = (prompt("Pega el enlace de Drive del PDF de lectura") || "").trim(); if (!v) return; if (!driveId(v)) return toast("Ese enlace no parece de Drive. Cópialo desde «Compartir» en Drive."); await guardar("libros", conPdf(la, v)); toast("Enlace del PDF guardado"); return render(); }
   if (c === "reorg") { navigator.clipboard.writeText(encargoReorganizar(la)); return toast("Encargo copiado: pégalo en el hilo de este libro"); }
   if (c === "revfinal") return abrirRevisionFinal(la);
   if (c.startsWith("pz:")) return abrirPieza(la, c.slice(3));
@@ -984,17 +990,17 @@ function queHacerAhora(l, si) {
 VISTAS.inicio = () => {
   const a = DB.autores[0];
   const nombre = a ? String(a.nombre).split(" ").slice(0, 2).join(" ") : "";
-  const enCurso = DB.libros.filter(l => !["Terminado", "A la venta"].includes(l.estado));
+  const enCurso = DB.libros.filter(l => l.estado !== "A la venta" && pasoSiguiente(l) && !(l.estado === "Terminado" && !l.pdf_fecha));
   const recientes = DB.textos.filter(t => !["portada", "imagen", "estado", "estilo"].includes(t.clase)).sort((x, y) => (y.fecha || "").localeCompare(x.fecha || "")).slice(0, 4);
   const frase = FRASES[new Date().getDate() % FRASES.length], u = ultimoLibro();
-  const uQue = u ? (u.vista === "pieza" && u.pieza ? "Estabas en «" + u.pieza + "»" : u.vista === "imagenes" ? "Estabas preparando las imágenes" : guiaActiva(u.l) && guiaActual(u.l).auto >= 0 ? "Siguiente: " + guiaActual(u.l).pasos[guiaActual(u.l).auto].t : situacion(u.l).que) : "";
+  const uQue = u ? (u.vista === "pieza" && u.pieza ? "Estabas en «" + u.pieza + "»" : u.vista === "imagenes" ? "Estabas preparando las imágenes" : pasoSiguiente(u.l) ? "Siguiente: " + pasoSiguiente(u.l).t : situacion(u.l).que) : "";
   return `${u ? `<section class="seguir"><div class="seguir-txt"><p class="eyebrow">Seguir donde lo dejaste</p><b>${esc(u.l.titulo)}</b><span>${esc(uQue)}</span></div><button class="b grande" id="seguirBtn">Seguir →</button></section>` : ""}<section class="hero">
     <div><p class="eyebrow">${a && a.foto ? `<img class="avatar-hero" src="${esc(a.foto)}" alt="">` : ""}${saludo()}${nombre ? ", " + esc(nombre) : ""}</p>
     <h1>¿Qué libro vamos a crear hoy?</h1><p class="hero-sub">${frase}</p>
     <p class="hero-botones"><button class="b grande" id="heroIdea">${ico("chispa")}Tengo una idea</button><button class="b b2" id="heroBorr">${ico("catalogo")}Subir un borrador que ya tengo</button></p></div>
     <div class="hero-arte">${ARTE_LIBRO}</div></section>
   ${localStorage.getItem(LS + "-bienvenida") ? "" : `<section class="bienvenida">${ico("guia")}<div><b>Esta es tu mesa de trabajo.</b> La app organiza y guarda; Claude escribe y maqueta; ChatGPT ilustra. Mira en un minuto qué se hace en cada sitio.</div><button class="b peq" data-ir="guia">Ver cómo se trabaja</button><button class="link" id="cerrarBienv">Entendido</button></section>`}
-  ${enCurso.length ? `<section class="hoy"><h3>Qué toca hoy</h3>${enCurso.map(l => { const si = situacion(l); return `<button class="hoy-item" data-libro="${l.id}"><span class="estado e-${esc(si.estado.replace(/\s/g, "-"))}">${esc(si.estado)}</span><b>${esc(l.titulo)}</b><small>${guiaActiva(l) && guiaActual(l).auto >= 0 ? "🧭 Paso " + (guiaActual(l).auto + 1) + " de " + guiaActual(l).pasos.length + ": " + esc(guiaActual(l).pasos[guiaActual(l).auto].t) : esc(si.que)}</small></button>`; }).join("")}</section>` : ""}
+  ${enCurso.length ? `<section class="hoy"><h3>Qué toca hoy</h3>${enCurso.map(l => { const si = situacion(l); return `<button class="hoy-item" data-libro="${l.id}"><span class="estado e-${esc(si.estado.replace(/\s/g, "-"))}">${esc(si.estado)}</span><b>${esc(l.titulo)}</b><small>${pasoSiguiente(l) ? "Siguiente: " + esc(pasoSiguiente(l).t) : esc(si.que)}</small></button>`; }).join("")}</section>` : ""}
   <section class="kpis">${ESTADOS.map(e => { const n = DB.libros.filter(l => (l.estado || "Idea") === e).length; return `<button class="kpi" data-est="${esc(e)}"><b>${n}</b><span>${esc(e)}</span></button>`; }).join("")}</section>
   <div class="dos">
     <section><div class="sec-tit"><h3>En marcha</h3><button class="link" data-ir="catalogo">Ver todos</button></div>
@@ -1139,7 +1145,7 @@ function vistaLibro(l) {
       ${reedicionDe(l) ? `<p class="re-pend">↻ Reedición «${esc(reedicionDe(l).nueva)}» en marcha: pega en el hilo del libro el encargo de maquetación y, cuando tengas el PDF nuevo, guarda su enlace.</p>` : ""}${edicionesDe(l).length ? `<p class="re-hist">Ediciones anteriores: ${edicionesDe(l).map(e => driveId(e.pdf) ? `<a href="https://drive.google.com/file/d/${driveId(e.pdf)}/view" target="_blank" rel="noopener">${esc(e.edicion || "primera")}</a>` : esc(e.edicion || "primera")).join(" · ")}</p>` : ""}
     </div></section>
   ${avisoReedicion(l)}
-  ${guiada ? "" : queHacerAhora(l, situacion(l))}
+
   ${(() => { const ids = ideasDe(l), pend = ids.filter(i => !i.integrada).length; return `<section class="panel idea-panel"><div class="sec-tit"><h3>La idea</h3>${ids.length ? `<span class="muted">${ids.length} idea${ids.length > 1 ? "s" : ""} añadida${ids.length > 1 ? "s" : ""}</span>` : ""}</div>
     <p>${esc(l.sinopsis || "")}</p>
     ${ids.length ? `<p class="paso">Nuevas ideas para el libro</p><ul class="ideas-nuevas">${ids.map((i, k) => `<li class="${i.integrada ? "ok" : "nueva"}"><span>${esc(i.texto)}</span><small>${esc(i.fecha)}${i.integrada ? " · ya integrada" : " · pendiente de reorganizar"}</small><button class="link" data-quitar-idea="${k}">Quitar</button></li>`).join("")}</ul>` : ""}
@@ -1148,8 +1154,12 @@ function vistaLibro(l) {
   </section>`; })()}
   <section class="panel estado-libro" id="estadoLibro">${(() => { const r = resumenPiezas(l), sg = siguientePieza(l); return `<div class="sec-tit"><h3>El libro, pieza a pieza</h3><span class="muted">${p.pct}% en el libro</span></div>${barra(p.pct)}
     <div class="el-resumen"><span class="el-chip libro">✅ ${r.libro.length} en el libro</span><span class="el-chip arreglar">🔧 ${r.arreglar.length} hay que arreglar</span><span class="el-chip leer">👀 ${r.leer.length} solo leer</span><span class="el-chip pendiente">⏳ ${r.pendiente.length} pendientes de escribir</span></div>
-    ${ideasDe(l).some(i => !i.integrada) ? `<div class="el-siguiente idea"><div><p class="eyebrow">Siguiente paso</p><b>Encajar la idea nueva en el libro</b><span>Antes de seguir escribiendo: ${donde("app")} copia el encargo → ${donde("claude")} pégalo en el hilo del libro → cuando lo tengas reorganizado, pulsa «Ya está reorganizado». Luego la app te lleva pieza a pieza.</span></div><p><button class="b grande" id="copiarReorg">${ico("copiar")}Copiar encargo «Reorganizar el libro»</button><br><button class="link" id="marcarIntegradas">Ya está reorganizado: seguir</button></p></div>`
-    : sg ? `<div class="el-siguiente"><div><p class="eyebrow">Siguiente paso</p><b>${esc(sg.pieza)}</b><span>${esc(sg.que)}</span></div><button class="b grande" data-pz="${esc(sg.pieza)}">${sg.k === "arreglar" ? "Arreglar" : sg.k === "leer" ? "Leer" : "Escribir"} «${esc(sg.pieza)}» →</button></div>` : `<div class="el-siguiente ok"><div><p class="eyebrow">Todo el texto está en el libro</p><b>🎉 Siguiente: ${esc(situacion(l).estado === "Ilustrando" ? "las imágenes" : "maquetar")}</b><span>${esc(situacion(l).que)}</span></div></div>`}`; })()}
+    ${(() => { const ps = pasoSiguiente(l);
+      if (ps && ps.id === "ideas") return `<div class="el-siguiente idea"><div><p class="eyebrow">Siguiente paso</p><b>Encajar la idea nueva en el libro</b><span>Antes de seguir escribiendo: ${donde("app")} copia el encargo → ${donde("claude")} pégalo en el hilo del libro → cuando lo tengas reorganizado, pulsa «Ya está reorganizado». Luego la app te lleva pieza a pieza.</span></div><p><button class="b grande" id="copiarReorg">${ico("copiar")}Copiar encargo «Reorganizar el libro»</button><br><button class="link" id="marcarIntegradas">Ya está reorganizado: seguir</button></p></div>`;
+      if (ps && ps.id === "escribir" && sg) return `<div class="el-siguiente"><div><p class="eyebrow">Siguiente paso</p><b>${esc(sg.pieza)}</b><span>${esc(sg.que)}</span></div><button class="b grande" data-pz="${esc(sg.pieza)}">${sg.k === "arreglar" ? "Arreglar" : sg.k === "leer" ? "Leer" : "Escribir"} «${esc(sg.pieza)}» →</button></div>`;
+      if (!ps) return `<div class="el-siguiente ok"><div><p class="eyebrow">Libro completado</p><b>🎉 ${l.estado === "A la venta" ? "Publicado y a la venta" : "Todos los pasos hechos"}</b><span>${esc(situacion(l).que)}</span></div></div>`;
+      const acc = ps.acc || [];
+      return `<div class="el-siguiente${sg ? "" : " ok"}"><div><p class="eyebrow">Siguiente paso${sg ? "" : " · todo el texto está en el libro"}</p><b>${esc(ps.t)}</b><span>${esc(ps.d)}</span></div><p class="el-sig-acc">${acc.map(([c, t], k) => `<button class="${k ? "link" : "b grande"}" data-sig="${esc(c)}">${esc(t)}${k ? "" : " →"}</button>`).join("<br>")}${ps.manual ? `<br><button class="link" data-sig="hecho">✓ ${esc(ps.manual)}</button>` : ""}${ps.campo && !acc.length ? `<button class="b grande" data-sig="ver-guia">Rellenarlo en la guía →</button>` : ""}</p></div>`; })()}`; })()}
 
     ${(() => { const ic = incompletasDe(l); return ic.length ? `<details class="completar"><summary>✍️ Atajo: completar varias piezas de golpe (${ic.length}) <span class="muted">· opcional</span></summary>
       <ul>${ic.slice(0, 12).map(r => `<li><button class="link" data-pz="${esc(r.x)}">${esc(r.x)}</button>: ${esc(r.por)}</li>`).join("")}${ic.length > 12 ? `<li>y ${ic.length - 12} más</li>` : ""}</ul>
@@ -1183,6 +1193,7 @@ function libroEventos() {
   $("#subirImgs").onclick = () => $("#fileImgs").click();
   $("#venta").onclick = () => abrirVenta(l);
   const rvf = $("#revFinal"); if (rvf) rvf.onclick = () => abrirRevisionFinal(l);
+  $("#main").querySelectorAll("[data-sig]").forEach(x => x.onclick = () => guiaAccion(l, x.dataset.sig));
   $("#fNuevaIdea").onsubmit = async e => { e.preventDefault(); const v = e.target.texto.value.trim(); if (!v) return;
     const ids = [...ideasDe(l), { texto: v, fecha: new Date().toISOString().slice(0, 10), integrada: false }];
     await guardar("libros", { ...l, ideas: JSON.stringify(ids) }); toast("Idea añadida al libro"); render(); };
@@ -2008,7 +2019,7 @@ async function instalar() { if (!INSTALAR) return; INSTALAR.prompt(); await INST
 if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 
 // ---------- actualizaciones: nueva versión de la app y datos frescos de la Sheet ----------
-const APP_V = "78"; // súbelo junto con version.json en cada publicación
+const APP_V = "79"; // súbelo junto con version.json en cada publicación
 // El número de versión se ve en la pantalla de entrada y bajo el nombre de la app en el menú
 // ---------- «⚠️ Algo no funciona»: copia un informe para pegarlo en el hilo del libro ----------
 const ERRORES_APP = [];
