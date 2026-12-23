@@ -205,6 +205,7 @@ function situacion(l) {
   const empezado = p.piezas.some(x => p.de(x) !== "pendiente") || DB.textos.some(t => t.libro === l.id && t.clase === "texto");
   const imgs = p.piezas.filter(esImg).filter(x => p.de(x) !== "hecho"), sinPortada = !portadaImg(l);
   if (MANUALES.includes(l.estado) && problemasLibro(l).length) return { estado: "Revisión", que: `Estaba como «${l.estado}», pero ${problemasLibro(l).length === 1 ? "una pieza tiene" : problemasLibro(l).length + " piezas tienen"} avisos sin resolver. Resuélvelos y vuelve a marcarlo.`, bloqueado: l.estado };
+  if (maquetaPendiente(l)) return { estado: "Maquetando", que: `Has elegido otra maquetación («${(MAQUETAS[maquetaDe(l).opcion] || MAQUETAS.actual)[0]}»). Cuando tengas el PDF nuevo, pega su enlace: luego toca repetir la revisión final.`, bloqueado: MANUALES.includes(l.estado) ? l.estado : "" };
   // Si se revisó un PDF y luego se cambió por otro, hay que revisar el nuevo antes de seguir como terminado
   if (MANUALES.includes(l.estado) && driveId(l.pdf) && (revisionDe(l).pdf || l.pdf_fecha) && !revisionVigente(l)) return { estado: "Revisión", que: "Has guardado un PDF nuevo: pasa la «🔍 Revisión final» sobre él. Cuando salga sin fallos, vuelve a darlo por terminado." };
   if (MANUALES.includes(l.estado)) return { estado: l.estado, que: l.estado === "Terminado" ? "Maquetado y revisado. Siguiente: publicarlo en Amazon KDP y, cuando esté publicado, ponerlo «A la venta»." : "Publicado y a la venta." };
@@ -220,7 +221,7 @@ async function sincronizarEstado(l) {
   const si = situacion(l), e = si.estado;
   if (!l || e === (l.estado || "Idea")) return false;
   // Al bajar un libro terminado se fijan como hechas las piezas que ya lo eran, para que no vuelvan a «pendiente»
-  if (si.bloqueado) { const pr = progreso(l), st = { ...leerPiezas(l) }; pr.piezas.forEach(x => { if (!st[x]) st[x] = pr.de(x); }); await guardar("libros", { ...l, estado: e, piezas_estado: JSON.stringify(st) }, true); toast(`«${l.titulo}» deja de estar «${si.bloqueado}»: tiene avisos sin resolver`); return true; }
+  if (si.bloqueado) { const pr = progreso(l), st = { ...leerPiezas(l) }; pr.piezas.forEach(x => { if (!st[x]) st[x] = pr.de(x); }); await guardar("libros", { ...l, estado: e, piezas_estado: JSON.stringify(st) }, true); toast(`«${l.titulo}» deja de estar «${si.bloqueado}»: ${si.que}`); return true; }
   await guardar("libros", { ...l, estado: e }, true); return true;
 }
 function puedeTerminar(l) { const pb = problemasLibro(l);
@@ -671,6 +672,29 @@ Propón, en este orden:
 4. El «criterio propio» del libro actualizado, listo para pegar en Editar datos.
 No escribas aún las piezas: espera mi visto bueno.`;
 }
+// ---------- Opciones de maquetación (libros.maqueta = {opcion, indicaciones, pendiente, fecha}) ----------
+const MAQUETAS = {
+  actual: ["La actual", "La maquetación que ya tiene el libro (o, si aún no tiene PDF, la propia de su tipo de libro)."],
+  clasica: ["Clásica editorial", "Letra con remate (serif) para el texto, márgenes generosos, títulos sobrios centrados, una sola tinta de acento, imágenes enmarcadas en blanco. Aspecto de libro de editorial tradicional."],
+  moderna: ["Moderna y limpia", "Letra sin remate (sans), mucho espacio en blanco, títulos grandes alineados a la izquierda, bloques de color plano y pocos adornos. Aspecto actual y ligero."],
+  cuaderno: ["Cuaderno de trabajo", "Muy práctica: recuadros e iconos para lo importante, fichas y tablas destacadas, márgenes para anotar, numeración visible de apartados. Pensada para usarse con boli en la mano."],
+  ilustrada: ["Ilustrada tipo revista", "Imágenes grandes, a sangre en las aperturas, citas destacadas en grande, alguna doble página y más color. Más visual y atractiva para hojear."]
+};
+const maquetaDe = l => { try { return { opcion: "actual", indicaciones: "", ...JSON.parse(l.maqueta || "{}") }; } catch { return { opcion: "actual", indicaciones: "" }; } };
+// Se pidió otra maquetación para un libro que ya tiene PDF: hasta que llegue el PDF nuevo, el libro vuelve a «Maquetando»
+const maquetaPendiente = l => !!(maquetaDe(l).pendiente && driveId(l.pdf));
+function bloqueMaqueta(l) {
+  const mq = maquetaDe(l), [nom, desc] = MAQUETAS[mq.opcion] || MAQUETAS.actual;
+  const base = mq.opcion === "actual" ? (driveId(l.pdf) ? `Mantén el diseño del PDF actual (https://drive.google.com/file/d/${driveId(l.pdf)}/view): tipografías, colores, márgenes, aperturas y recuadros.` : "El diseño propio de este tipo de libro.") : `${nom}: ${desc}`;
+  return `DISEÑO DE MAQUETACIÓN ELEGIDO: ${base}${String(mq.indicaciones || "").trim() ? `\nIndicaciones del autor (mandan sobre lo anterior): ${String(mq.indicaciones).trim()}` : ""}`;
+}
+function encargoMuestrasMaqueta(l) {
+  return `MUESTRAS DE MAQUETACIÓN · «${l.titulo}»
+Antes de rehacer el libro quiero ver opciones. Maqueta LAS MISMAS DOS PÁGINAS del libro (una apertura de capítulo con su imagen y una página interior con texto, un recuadro y, si hay, una tabla) en cada una de estas opciones, y júntalas en un solo PDF de muestra con el nombre de cada opción arriba:
+${Object.entries(MAQUETAS).map(([k, [n, d]]) => `- ${n}: ${k === "actual" ? (driveId(l.pdf) ? "copia exacta del diseño del PDF actual" : "el diseño propio de este tipo de libro") : d}`).join("\n")}
+${String(maquetaDe(l).indicaciones || "").trim() ? `Ten en cuenta también estas indicaciones mías: ${String(maquetaDe(l).indicaciones).trim()}\n` : ""}Formato: ${FORMATOS[l.formato] || l.formato}. Usa los textos y las imágenes reales del libro (pestaña textos de la Sheet, libro = ${l.id}). No rehagas el libro todavía.
+Sube el PDF de muestra a Drive y dame su enlace. Termina con una línea por opción: qué tiene de bueno para este libro y para quién lo recomiendas.`;
+}
 function encargoMaquetacion(l) {
   const piezas = piezasDeLibro(l), con = piezasImg(l).filter(p => imagenPieza(l, p)), conHD = con.filter(p => hdDe(l, p)), sinHD = con.filter(p => !hdDe(l, p));
   const g = estadoDe("ig_" + l.id), esc0 = {}; (g.salida || []).forEach(x => esc0[x.titulo] = x.escena);
@@ -681,6 +705,7 @@ IMÁGENES: ${conHD.length ? `los originales en alta resolución están en Google
 Antes de maquetar, MIRA cada imagen y comprueba que corresponde a su pieza${Object.keys(esc0).length ? " (escena que se pidió para cada una, abajo)" : ""}. Si alguna no encaja (otra escena, una foto ajena al libro, una imagen con texto o rótulos dentro), no la uses: dímelo y la cambio.${Object.keys(esc0).length ? "\n" + con.filter(p => esc0[p]).map(p => `- ${p}: ${esc0[p].slice(0, 160)}`).join("\n") : ""}
 
 Formato: ${FORMATOS[l.formato] || l.formato}. Estilo de página: ${ESTILOS_PAGINA[l.estilo] || l.estilo}.
+${bloqueMaqueta(l)}${maquetaPendiente(l) ? "\nEs una REMAQUETACIÓN: el texto no cambia, solo el diseño. Al terminar, comprueba que está TODO el texto de la app (ninguna línea ni palabra perdida al pasar de página)." : ""}
 Diseño editorial y descanso visual:
 ${PREMISAS.diseno.map(p => "- " + p).join("\n")}
 Orden de las piezas: ${piezas.join(" · ")}.${piezas.some(p => /^Introducci[oó]n.*parte/i.test(p)) ? "\nCada «Introducción · Parte N» va justo tras la portadilla de su parte, antes de su primer capítulo." : ""}
@@ -699,7 +724,7 @@ Quiero dos PDF: uno de lectura (comprimido, para la app) y otro de imprenta (int
 // ---------- Reedición: cambios posteriores al último PDF maquetado ----------
 // libros.pdf_fecha = cuándo se guardó el enlace del PDF; libros.ediciones = historial [{edicion, pdf, fecha}]; libros.reedicion = cambios pendientes de maquetar
 // Al guardar un enlace de PDF nuevo: se apunta la fecha (base para detectar cambios) y se cierra la reedición pendiente
-const conPdf = (l, v) => String(v || "") === String(l.pdf || "") ? { ...l } : { ...l, pdf: v, pdf_fecha: driveId(v) ? new Date().toISOString() : "", reedicion: driveId(v) ? "" : l.reedicion || "" };
+const conPdf = (l, v) => String(v || "") === String(l.pdf || "") ? { ...l } : { ...l, pdf: v, pdf_fecha: driveId(v) ? new Date().toISOString() : "", reedicion: driveId(v) ? "" : l.reedicion || "", maqueta: driveId(v) && l.maqueta ? JSON.stringify({ ...maquetaDe(l), pendiente: false }) : l.maqueta || "" };
 const fechaCorta = f => f ? new Date(f).toLocaleDateString("es-ES", { day: "numeric", month: "short", year: "numeric" }) : "";
 const edicionesDe = l => { try { return JSON.parse(l.ediciones || "[]"); } catch { return []; } };
 const reedicionDe = l => { try { return l.reedicion ? JSON.parse(l.reedicion) : null; } catch { return null; } };
@@ -807,9 +832,9 @@ const ETAPAS = [
     ["gpt", "Pégalo en ChatGPT y escribe «sigue» para cada imagen. Descárgalas con el nombre que te da (portada.png, modulo_3.png…)."],
     ["app", "En la ficha del libro pulsa «Subir imágenes o zip»: la app las coloca sola. Guarda los originales para la maquetación."]] },
   { estado: "Maquetando", titulo: "Maquetar el PDF", pasos: [
-    ["app", "En la ficha pulsa «Copiar encargo de maquetación»."],
+    ["app", "En la ficha pulsa «🎨 Maquetación»: elige la actual u otra opción (puedes pedir antes muestras) y escribe tus indicaciones. Luego «Guardar y copiar el encargo de maquetación»."],
     ["claude", "Pégalo en el hilo del libro y adjunta el zip con las imágenes originales. Claude te devuelve el PDF de lectura (lo sube a Drive) y el de imprenta."],
-    ["app", "Pega el enlace del PDF de lectura en «Editar datos» → «Enlace al PDF». El libro pasa solo a «Revisión»."]] },
+    ["app", "Pega el enlace del PDF de lectura con «Ya tengo el PDF: pegar el enlace». El libro pasa solo a «Revisión». Si cambias la maquetación de un libro terminado, vuelve a «Maquetando» hasta que pegues el PDF nuevo, y luego toca repetir la revisión final."]] },
   { estado: "Revisión", titulo: "Revisar", pasos: [
     ["app", "Pulsa «🔍 Revisión final» y copia el encargo."],
     ["claude", "Pégalo en el hilo del libro con el PDF adjunto: Claude lo revisa entero (ortografía, gramática, formato, espacios, colores, estilos, imágenes, requisitos de KDP)."],
@@ -895,7 +920,7 @@ function pasosGuia(l) {
   if (ideasDe(l).some(i => !i.integrada)) pasos.push({ id: "ideas", t: "Encaja la idea nueva en el libro", d: "Copia el encargo «Reorganizar el libro» y pégalo en el hilo del libro. Cuando lo tengas reorganizado, pulsa «Ya está reorganizado» en la ficha.", ok: false, acc: [["reorg", "Copiar encargo"]] });
   pasos.push({ id: "escribir", t: `Escribe las piezas · ${hechas} de ${textos.length} en el libro`, d: sig ? `Ahora toca «${sig}»: ${sgP.que}` : "Todas las piezas de texto están en el libro.", ok: !sig, acc: sig ? [["pz:" + sig, `${sgP.k === "arreglar" ? "Arreglar" : sgP.k === "leer" ? "Leer" : "Escribir"} «${sig}»`]] : [] });
   pasos.push({ id: "ilustrar", t: "Ilustra el libro con ChatGPT", d: "En «Prompts de imágenes» copia el mensaje para ChatGPT, pégalo allí y escribe «sigue» para cada imagen. Descarga las imágenes (o un zip) y súbelas aquí: la app las coloca solas por su nombre.", ok: !!g.ilustrar || pasado("Ilustrando"), acc: [["imagenes", "Ir a Prompts de imágenes"], ["subir", "Subir imágenes o zip"], ["orden-img", "Revisar qué imagen va en cada sitio"]], manual: "Ya están todas las imágenes" });
-  pasos.push({ id: "maquetar", t: "Maqueta el PDF con Claude", d: "Copia el encargo de maquetación y pégalo en el hilo del libro (adjunta el zip con las imágenes originales). Claude te devuelve el enlace de Drive del PDF de lectura: pégalo aquí.", ok: !!driveId(l.pdf), acc: [["copiar-maq", "Copiar encargo de maquetación"], ["pedir-pdf", "Ya tengo el PDF: pegar el enlace"]], campo: "pdf" });
+  pasos.push({ id: "maquetar", t: "Maqueta el PDF con Claude", d: "Copia el encargo de maquetación y pégalo en el hilo del libro (adjunta el zip con las imágenes originales). Claude te devuelve el enlace de Drive del PDF de lectura: pégalo aquí.", ok: !!driveId(l.pdf) && !maquetaPendiente(l), acc: [["maqueta", "🎨 Elegir maquetación y copiar el encargo"], ["pedir-pdf", "Ya tengo el PDF: pegar el enlace"]], campo: "pdf" });
   pasos.push({ id: "revisar", t: revisadoOk(l) ? "Dalo por terminado" : "Revisión final del PDF", d: revisadoOk(l) ? "La revisión final del PDF ha salido sin fallos. Pulsa «Darlo por terminado» y pasarás a publicarlo." : "Pulsa «🔍 Revisión final»: copias el encargo, lo pegas en el hilo del libro con el PDF adjunto y pegas en la app lo que te diga Claude. Si hay fallos, la app te da el encargo para corregirlos; cuando salga sin fallos, dalo por terminado.", ok: MANUALES.includes(l.estado) && (revisadoOk(l) || (!revisionDe(l).pdf && !l.pdf_fecha)), acc: revisadoOk(l) ? [["estado:Terminado", "✅ Darlo por terminado"], ["revfinal", "Ver la revisión"]] : [["revfinal", "🔍 Revisión final"], ["leer", "Leer el PDF"]] });
   pasos.push({ id: "publicar", t: "Publícalo", d: "Prepara la ficha de venta (descripción, palabras clave, categorías, precio) con «🛒 Ficha de venta», cópiala en KDP y sube allí el PDF de imprenta. Cuando esté publicado, ponlo a la venta.", ok: l.estado === "A la venta", acc: faltaVenta(l).length ? [["venta", "🛒 Ficha de venta"]] : [["venta", "🛒 Ficha de venta ✓"], ["estado:A la venta", "Ya está publicado: poner a la venta"]] });
   return pasos;
@@ -955,6 +980,7 @@ async function guiaAccion(l, c) {
   if (c === "orden-img") return ordenarImagenes(la);
   if (c === "leer") return abrirLectura(la);
   if (c === "venta") return abrirVenta(la);
+  if (c === "maqueta") return abrirMaqueta(la);
   if (c === "ver-guia") { if (!guiaActiva(la)) await guardarGuia(la, { estado: "activo" }); GUIA_UI.ver = null; render(); return scrollTo({ top: 0, behavior: "smooth" }); }
   if (c === "pedir-pdf") { const v = (prompt("Pega el enlace de Drive del PDF de lectura") || "").trim(); if (!v) return; if (!driveId(v)) return toast("Ese enlace no parece de Drive. Cópialo desde «Compartir» en Drive."); await guardar("libros", conPdf(la, v)); toast("Enlace del PDF guardado"); return render(); }
   if (c === "reorg") { navigator.clipboard.writeText(encargoReorganizar(la)); return toast("Encargo copiado: pégalo en el hilo de este libro"); }
@@ -1141,7 +1167,7 @@ function vistaLibro(l) {
       </div>
       ${(() => { const si = situacion(l), k = ESTADOS.indexOf(si.estado); return `<div class="camino">${ESTADOS.map((e, j) => `<span class="${j < k ? "hecho" : j === k ? "on" : ""}">${j < k ? "✓ " : ""}${esc(e)}</span>`).join("")}</div>
 `; })()}
-      <p class="acciones"><button class="b grande" id="leer">${ico("catalogo")}${driveId(l.pdf) ? "Leer" : "Ver el libro"}</button> <button class="b b2" id="subirImgs">${ico("imagenes")}Subir imágenes o zip</button>${piezasDeLibro(l).some(p => p !== "Portada" && imagenPieza(l, p)) ? ` <button class="b b2" id="ordenImgs">${ico("imagenes")}Revisar imágenes</button>` : ""}<input type="file" id="fileImgs" accept="image/*,.zip,application/zip" multiple hidden> ${driveId(l.pdf) ? `<button class="b b2" id="revFinal" title="Revisión exhaustiva del PDF final con Claude antes de publicar">🔍 Revisión final${revisadoOk(l) ? " ✓" : ""}</button> ` : ""}<button class="b b2" id="venta" title="Descripción, palabras clave, categorías y precio para Amazon KDP">🛒 Ficha de venta${faltaVenta(l).length ? "" : " ✓"}</button> <button class="b b2" id="editar">Editar datos</button>${puedeReeditar(l) ? ` <button class="b b2" data-reeditar="1" title="Crear una nueva edición tras cambiar textos o imágenes">↻ Reeditar</button>` : ""} <button class="b del" id="borrarL">Borrar</button></p>
+      <p class="acciones"><button class="b grande" id="leer">${ico("catalogo")}${driveId(l.pdf) ? "Leer" : "Ver el libro"}</button> <button class="b b2" id="subirImgs">${ico("imagenes")}Subir imágenes o zip</button>${piezasDeLibro(l).some(p => p !== "Portada" && imagenPieza(l, p)) ? ` <button class="b b2" id="ordenImgs">${ico("imagenes")}Revisar imágenes</button>` : ""}<input type="file" id="fileImgs" accept="image/*,.zip,application/zip" multiple hidden> ${driveId(l.pdf) ? `<button class="b b2" id="revFinal" title="Revisión exhaustiva del PDF final con Claude antes de publicar">🔍 Revisión final${revisadoOk(l) ? " ✓" : ""}</button> ` : ""}<button class="b b2" data-sig="maqueta" title="Elegir el diseño de la maquetación (la actual u otras opciones) con tus indicaciones">🎨 Maquetación</button> <button class="b b2" id="venta" title="Descripción, palabras clave, categorías y precio para Amazon KDP">🛒 Ficha de venta${faltaVenta(l).length ? "" : " ✓"}</button> <button class="b b2" id="editar">Editar datos</button>${puedeReeditar(l) ? ` <button class="b b2" data-reeditar="1" title="Crear una nueva edición tras cambiar textos o imágenes">↻ Reeditar</button>` : ""} <button class="b del" id="borrarL">Borrar</button></p>
       ${reedicionDe(l) ? `<p class="re-pend">↻ Reedición «${esc(reedicionDe(l).nueva)}» en marcha: pega en el hilo del libro el encargo de maquetación y, cuando tengas el PDF nuevo, guarda su enlace.</p>` : ""}${edicionesDe(l).length ? `<p class="re-hist">Ediciones anteriores: ${edicionesDe(l).map(e => driveId(e.pdf) ? `<a href="https://drive.google.com/file/d/${driveId(e.pdf)}/view" target="_blank" rel="noopener">${esc(e.edicion || "primera")}</a>` : esc(e.edicion || "primera")).join(" · ")}</p>` : ""}
     </div></section>
   ${avisoReedicion(l)}
@@ -2019,7 +2045,7 @@ async function instalar() { if (!INSTALAR) return; INSTALAR.prompt(); await INST
 if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 
 // ---------- actualizaciones: nueva versión de la app y datos frescos de la Sheet ----------
-const APP_V = "79"; // súbelo junto con version.json en cada publicación
+const APP_V = "80"; // súbelo junto con version.json en cada publicación
 // El número de versión se ve en la pantalla de entrada y bajo el nombre de la app en el menú
 // ---------- «⚠️ Algo no funciona»: copia un informe para pegarlo en el hilo del libro ----------
 const ERRORES_APP = [];
@@ -2427,6 +2453,37 @@ function regalias(c) {
   const eur = x => x.toFixed(2).replace(".", ",") + " €";
   return { papel: pp ? `${pp >= 9.99 ? 60 : 50} % − impresión${co ? "" : " (pon el coste)"} ≈ ${eur((pp >= 9.99 ? .6 : .5) * pp - co)} por libro` : "",
     ebook: pe ? `${pe >= 2.99 && pe <= 9.99 ? 70 : 35} % ≈ ${eur((pe >= 2.99 && pe <= 9.99 ? .7 : .35) * pe)} por libro` : "" };
+}
+function abrirMaqueta(l0) {
+  const m = $("#modal"), L = () => DB.libros.find(x => x.id === l0.id) || l0;
+  let sel = maquetaDe(L()).opcion;
+  const pintar = () => {
+    const l = L(), mq = maquetaDe(l), conPDF = !!driveId(l.pdf);
+    m.innerHTML = `<div class="modal-caja maqueta"><button class="cerrar" aria-label="Cerrar">×</button>
+      <p class="eyebrow">🎨 Maquetación</p><h2>¿Cómo quieres que se vea «${esc(l.titulo)}»?</h2>
+      ${conPDF ? `<p class="pe-ayuda">Este libro ya tiene PDF. Si eliges otra opción o escribes indicaciones, habrá que hacer un PDF nuevo y repetir la revisión final: la app te lo irá pidiendo.</p>` : ""}
+      ${mq.pendiente && conPDF ? `<p class="re-pend">⏳ Pendiente: maquetar de nuevo con «${esc((MAQUETAS[mq.opcion] || MAQUETAS.actual)[0])}». Cuando tengas el PDF nuevo, pega su enlace.</p>` : ""}
+      <div class="vt-paso"><p class="paso"><span class="num">1</span> Si quieres verlas antes, pide muestras <span class="muted">· opcional</span></p>
+        <p class="pe-ayuda">${donde("app")} copia el encargo → ${donde("claude")} pégalo en el hilo del libro: te devuelve un PDF con las mismas dos páginas en cada opción.</p>
+        <p><button class="b b2 peq" id="mqMuestras">${ico("copiar")}Copiar encargo de muestras</button></p></div>
+      <div class="vt-paso"><p class="paso"><span class="num">2</span> Elige una opción y añade tus indicaciones</p>
+        <div class="mq-opciones">${Object.entries(MAQUETAS).map(([k, [n, d]]) => `<label class="mq-op${sel === k ? " on" : ""}"><input type="radio" name="mq" value="${k}"${sel === k ? " checked" : ""}><b>${esc(n)}${k === "actual" ? (conPDF ? " · la del PDF de ahora" : " · la de su tipo") : ""}</b><small>${esc(d)}</small></label>`).join("")}</div>
+        <label class="mq-ind">Tus indicaciones <span class="muted">(opcional: letra, colores, márgenes, qué destacar…)</span><textarea id="mqInd" placeholder="Por ejemplo: letra algo más grande, títulos en verde oscuro, las tablas que no se partan…">${esc(mq.indicaciones || "")}</textarea></label></div>
+      <div class="vt-paso"><p class="paso"><span class="num">3</span> Copia el encargo y pégalo en el hilo del libro</p>
+        <p class="pe-ayuda">Al copiarlo se guarda tu elección. Cuando Claude te dé el PDF, pega aquí su enlace.</p>
+        <p class="pe-botones"><button class="b grande" id="mqCopiar">${ico("copiar")}Guardar y copiar el encargo de maquetación</button> <button class="b b2" id="mqPdf">Ya tengo el PDF: pegar el enlace</button></p></div></div>`;
+    m.querySelector(".cerrar").onclick = cerrar;
+    m.querySelectorAll("[name=mq]").forEach(r => r.onchange = () => { sel = r.value; m.querySelectorAll(".mq-op").forEach(x => x.classList.toggle("on", x.querySelector("input").checked)); });
+    $("#mqMuestras").onclick = async () => { await guardarM(false); navigator.clipboard.writeText(encargoMuestrasMaqueta(L())); toast("Encargo de muestras copiado: pégalo en el hilo del libro"); };
+    $("#mqCopiar").onclick = async () => { await guardarM(true); navigator.clipboard.writeText(encargoMaquetacion(L())); toast("Encargo copiado: pégalo en el hilo del libro en Claude"); m.classList.remove("abierto"); m.onclick = null; render(); };
+    $("#mqPdf").onclick = async () => { const v = (prompt("Pega el enlace de Drive del PDF nuevo") || "").trim(); if (!v) return; if (!driveId(v)) return toast("Ese enlace no parece de Drive. Cópialo desde «Compartir» en Drive."); await guardar("libros", conPdf(L(), v)); toast("PDF guardado. Siguiente: la revisión final"); m.classList.remove("abierto"); m.onclick = null; render(); };
+  };
+  // encargar = se va a maquetar: si el libro ya tiene PDF y se cambia el diseño, queda pendiente un PDF nuevo
+  const guardarM = async encargar => { const l = L(), ind = ($("#mqInd") || {}).value || "", cambia = sel !== "actual" || ind.trim();
+    const pend = encargar ? !!(driveId(l.pdf) && cambia) : !!maquetaDe(l).pendiente;
+    await guardar("libros", { ...l, maqueta: JSON.stringify({ opcion: sel, indicaciones: ind, pendiente: pend, fecha: new Date().toISOString() }) }, true); };
+  const cerrar = async () => { const mq = maquetaDe(L()); if (sel !== mq.opcion || (($("#mqInd") || {}).value || "") !== (mq.indicaciones || "")) await guardarM(false); m.classList.remove("abierto"); m.onclick = null; render(); };
+  pintar(); m.classList.add("abierto");
 }
 function abrirVenta(l0) {
   const m = $("#modal"); let c = camposVenta(DB.libros.find(x => x.id === l0.id) || l0), sucio = false;

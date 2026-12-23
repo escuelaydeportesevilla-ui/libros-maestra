@@ -669,3 +669,10 @@ textarea.guia-campo{min-height:110px}
 .fallo-flot{position:fixed;right:14px;top:10px;z-index:1200;font:600 12px/1 inherit;font-family:inherit;padding:8px 11px;border-radius:999px;border:1px solid #e3c9c9;background:#fff6f6;color:#8a2b2b;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.12);opacity:.85}.fallo-flot:hover{opacity:1}
 body.bloqueado .fallo-flot{display:none}
 .fallo-menu{display:block;margin-top:4px;background:none;border:0;padding:0;color:rgba(255,255,255,.55);font:600 11px/1.2 inherit;font-family:inherit;cursor:pointer;text-align:left}.fallo-menu:hover{color:#fff;text-decoration:underline}
+.mq-opciones{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px;margin:8px 0}
+.mq-op{display:block;border:1px solid #e3dcef;border-radius:12px;padding:10px 12px;cursor:pointer;background:#fff}
+.mq-op input{margin-right:6px}
+.mq-op small{display:block;color:var(--muted,#666);margin-top:4px;font-size:.85rem}
+.mq-op.on{border-color:#7a5cc4;box-shadow:0 0 0 2px #e6dcfa;background:#faf7ff}
+.mq-ind{display:block;margin-top:8px}
+.mq-ind textarea{width:100%;min-height:70px;margin-top:4px}
