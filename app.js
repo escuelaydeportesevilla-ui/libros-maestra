@@ -672,6 +672,19 @@ Propón, en este orden:
 4. El «criterio propio» del libro actualizado, listo para pegar en Editar datos.
 No escribas aún las piezas: espera mi visto bueno.`;
 }
+// ---------- Copiar un encargo y abrir directamente el hilo de Claude del libro (si está guardado) ----------
+const hiloDe = l => /^https:\/\/claude\.ai\//.test(String((l && l.hilo) || "").trim()) ? String(l.hilo).trim() : "";
+function copiarEncargo(l, texto, msg) {
+  try { navigator.clipboard.writeText(texto).catch(() => {}); } catch {}
+  const h = hiloDe(l);
+  if (h) { open(h, "_blank"); toast(`${msg || "Encargo copiado"}. Se abre el hilo del libro: pégalo allí y vuelve aquí con la respuesta.`); }
+  else toast(`${msg || "Encargo copiado"}: pégalo en el hilo de este libro en Claude. Consejo: guarda el enlace del hilo en la ficha («🔗 Hilo de Claude») y se abrirá solo.`);
+}
+async function pedirHilo(l) {
+  const v = (prompt("Pega el enlace del hilo de Claude de este libro (en Claude: menú del chat → Compartir/Copiar enlace, o la dirección https://claude.ai/… de la barra)", l.hilo || "") || "").trim();
+  if (!v) return false; if (!/^https:\/\/claude\.ai\//.test(v)) { toast("Ese enlace no es de claude.ai"); return false; }
+  await guardar("libros", { ...l, hilo: v, guia: JSON.stringify({ ...guiaDe(l), hilo: true }) }); toast("Hilo guardado: los encargos lo abrirán solos"); return true;
+}
 // ---------- Opciones de maquetación (libros.maqueta = {opcion, indicaciones, pendiente, fecha}) ----------
 const MAQUETAS = {
   actual: ["La actual", "La maquetación que ya tiene el libro (o, si aún no tiene PDF, la propia de su tipo de libro)."],
@@ -726,7 +739,13 @@ Quiero dos PDF: uno de lectura (comprimido, para la app) y otro de imprenta (int
 // ---------- Reedición: cambios posteriores al último PDF maquetado ----------
 // libros.pdf_fecha = cuándo se guardó el enlace del PDF; libros.ediciones = historial [{edicion, pdf, fecha}]; libros.reedicion = cambios pendientes de maquetar
 // Al guardar un enlace de PDF nuevo: se apunta la fecha (base para detectar cambios) y se cierra la reedición pendiente
-const conPdf = (l, v) => String(v || "") === String(l.pdf || "") ? { ...l } : { ...l, pdf: v, pdf_fecha: driveId(v) ? new Date().toISOString() : "", reedicion: driveId(v) ? "" : l.reedicion || "", maqueta: driveId(v) && l.maqueta ? JSON.stringify({ ...maquetaDe(l), pendiente: false }) : l.maqueta || "" };
+// libros.pdfs = PDFs anteriores [{pdf, fecha, revision, maqueta}] para poder volver a uno (p. ej. si no gusta una remaquetación)
+const pdfsDe = l => { let h = []; try { h = JSON.parse(l.pdfs || "[]"); } catch {} const ids = new Set(h.map(x => driveId(x.pdf)));
+  const rv = revisionDe(l); if (rv.pdf && rv.pdf !== driveId(l.pdf) && !ids.has(rv.pdf)) h.push({ pdf: `https://drive.google.com/file/d/${rv.pdf}/view`, fecha: rv.fecha || "", revision: JSON.stringify(rv) });
+  return h.filter(x => driveId(x.pdf) && driveId(x.pdf) !== driveId(l.pdf)); };
+const conHistorial = l => { if (!driveId(l.pdf)) return l.pdfs || ""; const rv = revisionDe(l), h = pdfsDe(l).filter(x => driveId(x.pdf) !== driveId(l.pdf));
+  h.unshift({ pdf: l.pdf, fecha: l.pdf_fecha || "", revision: rv.pdf === driveId(l.pdf) ? JSON.stringify(rv) : "", maqueta: l.maqueta || "" }); return JSON.stringify(h.slice(0, 10)); };
+const conPdf = (l, v) => String(v || "") === String(l.pdf || "") ? { ...l } : { ...l, pdfs: conHistorial(l), pdf: v, pdf_fecha: driveId(v) ? new Date().toISOString() : "", reedicion: driveId(v) ? "" : l.reedicion || "", maqueta: driveId(v) && l.maqueta ? JSON.stringify({ ...maquetaDe(l), pendiente: false }) : l.maqueta || "" };
 const fechaCorta = f => f ? new Date(f).toLocaleDateString("es-ES", { day: "numeric", month: "short", year: "numeric" }) : "";
 const edicionesDe = l => { try { return JSON.parse(l.ediciones || "[]"); } catch { return []; } };
 const reedicionDe = l => { try { return l.reedicion ? JSON.parse(l.reedicion) : null; } catch { return null; } };
@@ -916,7 +935,7 @@ function pasosGuia(l) {
     pasos.push({ id: "criterio", t: "Guarda el criterio de tu libro", d: "Copia de la respuesta de Claude el «criterio propio» y pégalo aquí. A partir de ahora irá dentro de todos los encargos, para que lo nuevo suene como tú.", ok: !!String(l.criterio || "").trim(), campo: "criterio" });
     pasos.push({ id: "piezas", t: "Ajusta las piezas al índice", d: "Compara la lista de piezas (más abajo) con el índice que te propuso Claude. Si falta alguna, añádela con «+ Añadir pieza»; si sobra, ábrela y pulsa «Quitar pieza».", ok: !!g.piezas, acc: [["ver-piezas", "Ver la lista de piezas"]], manual: "Las piezas ya están bien" });
   } else {
-    pasos.push({ id: "hilo", t: "Abre un hilo de Claude para este libro", d: "Todo lo que escribas de este libro irá a ese hilo, así Claude recuerda lo que vais decidiendo. Ponle el título del libro.", ok: !!g.hilo || p.piezas.some(x => p.de(x) !== "pendiente"), acc: [["claude", "Abrir Claude"]], manual: "Ya tengo el hilo" });
+    pasos.push({ id: "hilo", t: "Abre un hilo de Claude para este libro", d: "Todo lo que escribas de este libro irá a ese hilo, así Claude recuerda lo que vais decidiendo. Ponle el título del libro.", ok: !!g.hilo || p.piezas.some(x => p.de(x) !== "pendiente"), acc: [["guardar-hilo", "🔗 Pegar el enlace del hilo"], ["claude", "Abrir Claude para crearlo"]], manual: "Ya tengo el hilo" });
   }
   pasos.push({ id: "titulo", t: "Elige el título y el lema", d: "Abre la Portada, copia su encargo y pídele a Claude propuestas. Escribe las elegidas en el paso 4 de la Portada: pasan a todo el libro.", ok: (!l.titulo_auto && !!String(l.lema || "").trim()) || p.de("Portada") === "hecho", acc: [["pz:Portada", "Abrir «Portada»"]] });
   if (ideasDe(l).some(i => !i.integrada)) pasos.push({ id: "ideas", t: "Encaja la idea nueva en el libro", d: "Copia el encargo «Reorganizar el libro» y pégalo en el hilo del libro. Cuando lo tengas reorganizado, pulsa «Ya está reorganizado» en la ficha.", ok: false, acc: [["reorg", "Copiar encargo"]] });
@@ -973,9 +992,11 @@ function guiaEventos(l) {
 }
 async function guiaAccion(l, c) {
   const la = DB.libros.find(x => x.id === l.id) || l, { pasos, k } = guiaActual(la), paso = pasos[k];
-  if (c === "claude") return open("https://claude.ai/new", "_blank", "noopener");
-  if (c === "copiar-analisis") { navigator.clipboard.writeText(encargoAnalizarBorrador(la)); return toast("Encargo copiado: pégalo en el hilo de este libro en Claude"); }
-  if (c === "copiar-maq") { navigator.clipboard.writeText(encargoMaquetacion(la)); return toast("Encargo copiado: pégalo en el hilo de este libro en Claude"); }
+  if (c === "claude") return open(hiloDe(la) || "https://claude.ai/new", "_blank", "noopener");
+  if (c === "hilo") { if (hiloDe(la)) return open(hiloDe(la), "_blank"); if (await pedirHilo(la)) render(); return; }
+  if (c === "guardar-hilo") { if (await pedirHilo(la)) render(); return; }
+  if (c === "copiar-analisis") { return copiarEncargo(la, encargoAnalizarBorrador(la), "Encargo copiado: pégalo en el hilo de este libro en Claude"); }
+  if (c === "copiar-maq") { return copiarEncargo(la, encargoMaquetacion(la), "Encargo copiado: pégalo en el hilo de este libro en Claude"); }
   if (c === "ver-piezas") { const el = $(".piezas"); if (el) el.scrollIntoView({ behavior: "smooth", block: "center" }); return; }
   if (c === "imagenes") { IMG = { libro: la.id }; return ir("imagenes"); }
   if (c === "subir") return $("#fileImgs").click();
@@ -985,7 +1006,7 @@ async function guiaAccion(l, c) {
   if (c === "maqueta") return abrirMaqueta(la);
   if (c === "ver-guia") { if (!guiaActiva(la)) await guardarGuia(la, { estado: "activo" }); GUIA_UI.ver = null; render(); return scrollTo({ top: 0, behavior: "smooth" }); }
   if (c === "pedir-pdf") { const v = (prompt("Pega el enlace de Drive del PDF de lectura") || "").trim(); if (!v) return; if (!driveId(v)) return toast("Ese enlace no parece de Drive. Cópialo desde «Compartir» en Drive."); await guardar("libros", conPdf(la, v)); toast("Enlace del PDF guardado"); return render(); }
-  if (c === "reorg") { navigator.clipboard.writeText(encargoReorganizar(la)); return toast("Encargo copiado: pégalo en el hilo de este libro"); }
+  if (c === "reorg") { return copiarEncargo(la, encargoReorganizar(la), "Encargo copiado: pégalo en el hilo de este libro"); }
   if (c === "revfinal") return abrirRevisionFinal(la);
   if (c.startsWith("pz:")) return abrirPieza(la, c.slice(3));
   if (c.startsWith("estado:")) { if (MANUALES.includes(c.slice(7)) && !puedeTerminar(la)) return; if (c.slice(7) === "A la venta" && !puedeVender(la)) return; await guardar("libros", { ...la, estado: c.slice(7) }); GUIA_UI.ver = null; return render(); }
@@ -1131,6 +1152,7 @@ function formLibro(l) {
     ${campo("criterio", "Criterio propio de este libro (opcional): estructura de cada capítulo, secciones fijas, personajes, lo que lo hace distinto. Se añade a todos los encargos", l.criterio, "area")}
     ${campo("normativa", "Normativa de referencia (manuales): una por línea, con enlace", l.normativa, "area")}
     ${campo("pdf", "Enlace al PDF en Google Drive (para el modo lectura)", l.pdf)}
+    ${campo("hilo", "Enlace del hilo de Claude de este libro (https://claude.ai/…): los encargos lo abren solos", l.hilo || "")}
     <p class="nota" id="cierre"><b>Criterio editorial:</b> ${esc(t.cierre)}</p>
     <button class="b">Guardar cambios</button> <button type="button" class="b b2" id="cancel">Cancelar</button>
   </form>`;
@@ -1154,40 +1176,28 @@ function vistaLibro(l) {
   const siguientes = p.piezas.filter(x => p.de(x) !== "hecho").slice(0, 3);
   const guiada = guiaActiva(l);
   return `<button class="link" id="volver">${ico("volver")}Mis libros</button>
-  ${guiaHTML(l)}
   <section class="ficha">${portada(l, true)}
     <div class="ficha-datos"><p class="eyebrow">${esc(t.nombre)}${l.edicion ? " · " + esc(l.edicion) : ""}</p>
       <h2>${esc(l.titulo)}</h2>${l.lema ? `<p class="lema">${esc(l.lema)}</p>` : ""}
       ${l.titulo_auto ? `<p class="aviso-titulo">Título provisional sacado de tu idea. <button class="link" id="proponerTit">${ico("chispa")}Proponer títulos con Claude</button></p>` : ""}
-      <div class="datos">
-        <div><span>Destinatario</span><b>${esc(l.destinatario)}</b></div>
-        <div><span>Formato</span><b>${esc(FORMATOS[l.formato] || l.formato)}</b></div>
-        <div><span>Estilo</span><b>${esc(({ infantil: "Infantil ilustrado", lectura: "Lectura", tecnico: "Técnico" })[l.estilo] || l.estilo || "")}</b></div>
-        <div><span>Autor</span><b>${esc(autor ? autor.nombre : "Sin asignar")}</b></div>
-        ${l.saga ? `<div><span>Saga</span><b>${esc(nombreSaga(l.saga))}</b></div>` : ""}
-        ${prots.length ? `<div><span>Protagonistas</span><b>${prots.map(n => esc(n.nombre)).join(", ")}</b></div>` : ""}
-      </div>
       ${(() => { const si = situacion(l), k = ESTADOS.indexOf(si.estado); return `<div class="camino">${ESTADOS.map((e, j) => `<span class="${j < k ? "hecho" : j === k ? "on" : ""}">${j < k ? "✓ " : ""}${esc(e)}</span>`).join("")}</div>
 `; })()}
-      <p class="acciones"><button class="b grande" id="leer">${ico("catalogo")}${driveId(l.pdf) ? "Leer" : "Ver el libro"}</button> <button class="b b2" id="subirImgs">${ico("imagenes")}Subir imágenes o zip</button>${piezasDeLibro(l).some(p => p !== "Portada" && imagenPieza(l, p)) ? ` <button class="b b2" id="ordenImgs">${ico("imagenes")}Revisar imágenes</button>` : ""}<input type="file" id="fileImgs" accept="image/*,.zip,application/zip" multiple hidden> ${driveId(l.pdf) ? `<button class="b b2" id="revFinal" title="Revisión exhaustiva del PDF final con Claude antes de publicar">🔍 Revisión final${revisadoOk(l) ? " ✓" : ""}</button> ` : ""}<button class="b b2" data-sig="maqueta" title="Elegir el diseño de la maquetación (la actual u otras opciones) con tus indicaciones">🎨 Maquetación</button> <button class="b b2" id="venta" title="Descripción, palabras clave, categorías y precio para Amazon KDP">🛒 Ficha de venta${faltaVenta(l).length ? "" : " ✓"}</button> <button class="b b2" id="editar">Editar datos</button>${puedeReeditar(l) ? ` <button class="b b2" data-reeditar="1" title="Crear una nueva edición tras cambiar textos o imágenes">↻ Reeditar</button>` : ""} <button class="b del" id="borrarL">Borrar</button></p>
       ${reedicionDe(l) ? `<p class="re-pend">↻ Reedición «${esc(reedicionDe(l).nueva)}» en marcha: pega en el hilo del libro el encargo de maquetación y, cuando tengas el PDF nuevo, guarda su enlace.</p>` : ""}${edicionesDe(l).length ? `<p class="re-hist">Ediciones anteriores: ${edicionesDe(l).map(e => driveId(e.pdf) ? `<a href="https://drive.google.com/file/d/${driveId(e.pdf)}/view" target="_blank" rel="noopener">${esc(e.edicion || "primera")}</a>` : esc(e.edicion || "primera")).join(" · ")}</p>` : ""}
     </div></section>
+  ${guiaActiva(l) ? guiaHTML(l) : `<section class="sig-arriba">${tarjetaSiguiente(l)}<p class="sig-guia"><button class="link" id="guiaSi">🧭 Ver la guía paso a paso</button></p></section>`}
   ${avisoReedicion(l)}
+  <p class="acciones">
+        <button class="b grande" id="leer">${ico("catalogo")}${driveId(l.pdf) ? "Leer" : "Ver el libro"}</button>
+        <button class="b b2" data-sig="hilo" title="Enlace del hilo de Claude de este libro: los encargos lo abrirán solos">🔗 ${hiloDe(l) ? "Hilo de Claude ✓" : "Hilo de Claude"}</button>
+        <button class="b b2" id="subirImgs">${ico("imagenes")}Imágenes</button>${piezasDeLibro(l).some(p => p !== "Portada" && imagenPieza(l, p)) ? `<button class="b b2" id="ordenImgs">${ico("imagenes")}Revisar imágenes</button>` : ""}<input type="file" id="fileImgs" accept="image/*,.zip,application/zip" multiple hidden>
+        <button class="b b2" data-sig="maqueta" title="Elegir el diseño de la maquetación, o volver a un PDF anterior">🎨 Maquetación</button>
+        ${driveId(l.pdf) ? `<button class="b b2" id="revFinal" title="Revisión exhaustiva del PDF final con Claude antes de publicar">🔍 Revisión final${revisadoOk(l) ? " ✓" : ""}</button>` : ""}
+        <button class="b b2" id="venta" title="Descripción, palabras clave, categorías y precio para Amazon KDP">🛒 Ficha de venta${faltaVenta(l).length ? "" : " ✓"}</button>
+        <button class="b b2" id="editar">Editar datos</button>${puedeReeditar(l) ? `<button class="b b2" data-reeditar="1" title="Crear una nueva edición tras cambiar textos o imágenes">↻ Reeditar</button>` : ""}</p>
 
-  ${(() => { const ids = ideasDe(l), pend = ids.filter(i => !i.integrada).length; return `<section class="panel idea-panel"><div class="sec-tit"><h3>La idea</h3>${ids.length ? `<span class="muted">${ids.length} idea${ids.length > 1 ? "s" : ""} añadida${ids.length > 1 ? "s" : ""}</span>` : ""}</div>
-    <p>${esc(l.sinopsis || "")}</p>
-    ${ids.length ? `<p class="paso">Nuevas ideas para el libro</p><ul class="ideas-nuevas">${ids.map((i, k) => `<li class="${i.integrada ? "ok" : "nueva"}"><span>${esc(i.texto)}</span><small>${esc(i.fecha)}${i.integrada ? " · ya integrada" : " · pendiente de reorganizar"}</small><button class="link" data-quitar-idea="${k}">Quitar</button></li>`).join("")}</ul>` : ""}
-    <form id="fNuevaIdea" class="nueva-idea"><textarea name="texto" placeholder="¿Se te ha ocurrido algo más para este libro? Escríbelo aquí: un tema, un capítulo, un enfoque…"></textarea><button class="b b2 peq">+ Añadir idea</button></form>
-    ${pend ? `<p class="muted">Pendiente de encajar en el libro: es el <b>siguiente paso</b>, más abajo.</p>` : ""}
-  </section>`; })()}
   <section class="panel estado-libro" id="estadoLibro">${(() => { const r = resumenPiezas(l), sg = siguientePieza(l); return `<div class="sec-tit"><h3>El libro, pieza a pieza</h3><span class="muted">${p.pct}% en el libro</span></div>${barra(p.pct)}
     <div class="el-resumen"><span class="el-chip libro">✅ ${r.libro.length} en el libro</span><span class="el-chip arreglar">🔧 ${r.arreglar.length} hay que arreglar</span><span class="el-chip leer">👀 ${r.leer.length} solo leer</span><span class="el-chip pendiente">⏳ ${r.pendiente.length} pendientes de escribir</span></div>
-    ${(() => { const ps = pasoSiguiente(l);
-      if (ps && ps.id === "ideas") return `<div class="el-siguiente idea"><div><p class="eyebrow">Siguiente paso</p><b>Encajar la idea nueva en el libro</b><span>Antes de seguir escribiendo: ${donde("app")} copia el encargo → ${donde("claude")} pégalo en el hilo del libro → cuando lo tengas reorganizado, pulsa «Ya está reorganizado». Luego la app te lleva pieza a pieza.</span></div><p><button class="b grande" id="copiarReorg">${ico("copiar")}Copiar encargo «Reorganizar el libro»</button><br><button class="link" id="marcarIntegradas">Ya está reorganizado: seguir</button></p></div>`;
-      if (ps && ps.id === "escribir" && sg) return `<div class="el-siguiente"><div><p class="eyebrow">Siguiente paso</p><b>${esc(sg.pieza)}</b><span>${esc(sg.que)}</span></div><button class="b grande" data-pz="${esc(sg.pieza)}">${sg.k === "arreglar" ? "Arreglar" : sg.k === "leer" ? "Leer" : "Escribir"} «${esc(sg.pieza)}» →</button></div>`;
-      if (!ps) return `<div class="el-siguiente ok"><div><p class="eyebrow">Libro completado</p><b>🎉 ${l.estado === "A la venta" ? "Publicado y a la venta" : "Todos los pasos hechos"}</b><span>${esc(situacion(l).que)}</span></div></div>`;
-      const acc = ps.acc || [];
-      return `<div class="el-siguiente${sg ? "" : " ok"}"><div><p class="eyebrow">Siguiente paso${sg ? "" : " · todo el texto está en el libro"}</p><b>${esc(ps.t)}</b><span>${esc(ps.d)}</span></div><p class="el-sig-acc">${acc.map(([c, t], k) => `<button class="${k ? "link" : "b grande"}" data-sig="${esc(c)}">${esc(t)}${k ? "" : " →"}</button>`).join("<br>")}${ps.manual ? `<br><button class="link" data-sig="hecho">✓ ${esc(ps.manual)}</button>` : ""}${ps.campo && !acc.length ? `<button class="b grande" data-sig="ver-guia">Rellenarlo en la guía →</button>` : ""}</p></div>`; })()}`; })()}
+`; })()}
 
     ${(() => { const ic = incompletasDe(l); return ic.length ? `<details class="completar"><summary>✍️ Atajo: completar varias piezas de golpe (${ic.length}) <span class="muted">· opcional</span></summary>
       <ul>${ic.slice(0, 12).map(r => `<li><button class="link" data-pz="${esc(r.x)}">${esc(r.x)}</button>: ${esc(r.por)}</li>`).join("")}${ic.length > 12 ? `<li>y ${ic.length - 12} más</li>` : ""}</ul>
@@ -1200,17 +1210,41 @@ function vistaLibro(l) {
       return grupo("arreglar", "🔧 Hay que arreglarlas", "tienen fallos: abre cada una, copia el encargo para arreglarla y pega lo que te dé Claude")
         + grupo("leer", "👀 Escritas y sin fallos: solo leer", "léelas y, si te gustan, pulsa «✅ Al libro»", buenas.length > 1 ? `<p><button class="b b2 peq" id="todasBuenas">✅ Ya las he leído: pasar las ${buenas.length} al libro</button></p>` : "")
         + grupo("pendiente", "⏳ Pendientes de escribir", "abre una, copia el encargo para Claude y pega aquí lo que te dé")
-        + `<details class="el-grupo libro"${r.arreglar.length + r.leer.length + r.pendiente.length ? "" : " open"}><summary class="paso">✅ En el libro (${r.libro.length}) <span class="muted">· pulsa una para verla o modificarla</span></summary><ul class="el-lista">${r.libro.map(fila).join("")}</ul></details>`; })()}
+        + `<details class="el-grupo libro"><summary class="paso">✅ En el libro (${r.libro.length}) <span class="muted">· pulsa una para verla o modificarla</span></summary><ul class="el-lista">${r.libro.map(fila).join("")}</ul></details>`; })()}
 
 
 
     <form class="anadir-pieza" id="anadirPieza"><input name="pieza" placeholder="¿Falta alguna pieza? Por ejemplo: Anexo de juegos, Epílogo…"><button class="b b2 peq">+ Añadir pieza</button></form>
   </section>
+  ${(() => { const ids = ideasDe(l), pend = ids.filter(i => !i.integrada).length; return `<section class="panel idea-panel"><div class="sec-tit"><h3>La idea</h3>${ids.length ? `<span class="muted">${ids.length} idea${ids.length > 1 ? "s" : ""} añadida${ids.length > 1 ? "s" : ""}</span>` : ""}</div>
+    <p>${esc(l.sinopsis || "")}</p>
+    ${ids.length ? `<p class="paso">Nuevas ideas para el libro</p><ul class="ideas-nuevas">${ids.map((i, k) => `<li class="${i.integrada ? "ok" : "nueva"}"><span>${esc(i.texto)}</span><small>${esc(i.fecha)}${i.integrada ? " · ya integrada" : " · pendiente de reorganizar"}</small><button class="link" data-quitar-idea="${k}">Quitar</button></li>`).join("")}</ul>` : ""}
+    <form id="fNuevaIdea" class="nueva-idea"><textarea name="texto" placeholder="¿Se te ha ocurrido algo más para este libro? Escríbelo aquí: un tema, un capítulo, un enfoque…"></textarea><button class="b b2 peq">+ Añadir idea</button></form>
+    ${pend ? `<p class="muted">Pendiente de encajar en el libro: es el <b>siguiente paso</b>, más abajo.</p>` : ""}
+  </section>`; })()}
+  <details class="panel datos-det"><summary>Datos del libro</summary>
+      <div class="datos">
+        <div><span>Destinatario</span><b>${esc(l.destinatario)}</b></div>
+        <div><span>Formato</span><b>${esc(FORMATOS[l.formato] || l.formato)}</b></div>
+        <div><span>Estilo</span><b>${esc(({ infantil: "Infantil ilustrado", lectura: "Lectura", tecnico: "Técnico" })[l.estilo] || l.estilo || "")}</b></div>
+        <div><span>Autor</span><b>${esc(autor ? autor.nombre : "Sin asignar")}</b></div>
+        ${l.saga ? `<div><span>Saga</span><b>${esc(nombreSaga(l.saga))}</b></div>` : ""}
+        ${prots.length ? `<div><span>Protagonistas</span><b>${prots.map(n => esc(n.nombre)).join(", ")}</b></div>` : ""}
+      </div>
+  </details>
   <section class="panel nota-ed"><b>Criterio editorial del tipo</b><p>${esc(t.cierre)}</p>
     ${l.criterio ? `<b>Criterio propio de este libro</b><p style="white-space:pre-line">${esc(l.criterio)}</p>` : `<p class="muted">¿Este libro tiene su propia estructura (secciones fijas, personajes…)? Añádela en «Editar datos» → «Criterio propio» y entrará en todos los encargos.</p>`}
     ${l.normativa ? `<b>Normativa de referencia</b><ul>${String(l.normativa).split("\n").filter(Boolean).map(n => `<li>${esc(n).replace(/(https?:\/\/\S+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>')}</li>`).join("")}</ul>` : ""}</section>
+  <p class="zona-borrar"><button class="link del" id="borrarL">Borrar este libro</button></p>
 `;
 }
+// EL siguiente paso, arriba del todo de la ficha (si la guía está activa, lo muestra la propia guía)
+function tarjetaSiguiente(l) { return (() => { const ps = pasoSiguiente(l), sg = siguientePieza(l);
+      if (ps && ps.id === "ideas") return `<div class="el-siguiente idea"><div><p class="eyebrow">Siguiente paso</p><b>Encajar la idea nueva en el libro</b><span>Antes de seguir escribiendo: ${donde("app")} copia el encargo → ${donde("claude")} pégalo en el hilo del libro → cuando lo tengas reorganizado, pulsa «Ya está reorganizado». Luego la app te lleva pieza a pieza.</span></div><p><button class="b grande" id="copiarReorg">${ico("copiar")}Copiar encargo «Reorganizar el libro»</button><br><button class="link" id="marcarIntegradas">Ya está reorganizado: seguir</button></p></div>`;
+      if (ps && ps.id === "escribir" && sg) return `<div class="el-siguiente"><div><p class="eyebrow">Siguiente paso</p><b>${esc(sg.pieza)}</b><span>${esc(sg.que)}</span></div><button class="b grande" data-pz="${esc(sg.pieza)}">${sg.k === "arreglar" ? "Arreglar" : sg.k === "leer" ? "Leer" : "Escribir"} «${esc(sg.pieza)}» →</button></div>`;
+      if (!ps) return `<div class="el-siguiente ok"><div><p class="eyebrow">Libro completado</p><b>🎉 ${l.estado === "A la venta" ? "Publicado y a la venta" : "Todos los pasos hechos"}</b><span>${esc(situacion(l).que)}</span></div></div>`;
+      const acc = ps.acc || [];
+      return `<div class="el-siguiente${sg ? "" : " ok"}"><div><p class="eyebrow">Siguiente paso${sg ? "" : " · todo el texto está en el libro"}</p><b>${esc(ps.t)}</b><span>${esc(ps.d)}</span></div><p class="el-sig-acc">${acc.map(([c, t], k) => `<button class="${k ? "link" : "b grande"}" data-sig="${esc(c)}">${esc(t)}${k ? "" : " →"}</button>`).join("<br>")}${ps.manual ? `<br><button class="link" data-sig="hecho">✓ ${esc(ps.manual)}</button>` : ""}${ps.campo && !acc.length ? `<button class="b grande" data-sig="ver-guia">Rellenarlo en la guía →</button>` : ""}</p></div>`; })(); }
 function libroEventos() {
   const l = DB.libros.find(x => x.id === LIBRO);
   if (GUIA_UI.libro !== l.id) GUIA_UI = { ver: null, lista: false, libro: l.id };
@@ -1226,19 +1260,19 @@ function libroEventos() {
     const ids = [...ideasDe(l), { texto: v, fecha: new Date().toISOString().slice(0, 10), integrada: false }];
     await guardar("libros", { ...l, ideas: JSON.stringify(ids) }); toast("Idea añadida al libro"); render(); };
   $("#main").querySelectorAll("[data-quitar-idea]").forEach(b => b.onclick = async () => { const ids = ideasDe(l); ids.splice(Number(b.dataset.quitarIdea), 1); await guardar("libros", { ...l, ideas: JSON.stringify(ids) }); render(); });
-  const ca = $("#copiarAnalisis"); if (ca) ca.onclick = () => { navigator.clipboard.writeText(encargoAnalizarBorrador(l)); toast("Encargo copiado: pégalo en el hilo de este libro"); };
-  const cr = $("#copiarReorg"); if (cr) cr.onclick = () => { navigator.clipboard.writeText(encargoReorganizar(l)); toast("Encargo copiado: pégalo en el hilo de este libro"); };
+  const ca = $("#copiarAnalisis"); if (ca) ca.onclick = () => { copiarEncargo(l, encargoAnalizarBorrador(l), "Encargo copiado: pégalo en el hilo de este libro"); };
+  const cr = $("#copiarReorg"); if (cr) cr.onclick = () => { copiarEncargo(l, encargoReorganizar(l), "Encargo copiado: pégalo en el hilo de este libro"); };
   const mi = $("#marcarIntegradas"); if (mi) mi.onclick = async () => { await guardar("libros", { ...l, ideas: JSON.stringify(ideasDe(l).map(i => ({ ...i, integrada: true }))) }); render(); };
   const ii = $("#irImagenes"); if (ii) ii.onclick = () => { IMG = { libro: l.id }; ir("imagenes"); };
   $("#main").querySelectorAll(".que-ahora [data-ir]").forEach(b => b.onclick = () => ir(b.dataset.ir));
-  const em = $("#encMaq"); if (em) em.onclick = () => { navigator.clipboard.writeText(encargoMaquetacion(l)); toast("Encargo copiado: pégalo en el hilo de este libro"); };
+  const em = $("#encMaq"); if (em) em.onclick = () => { copiarEncargo(l, encargoMaquetacion(l), "Encargo copiado: pégalo en el hilo de este libro"); };
   $("#fileImgs").onchange = e => subirImagenesLibro(l, e.target);
   const oim = $("#ordenImgs"); if (oim) oim.onclick = () => ordenarImagenes(l);
   $("#main").querySelectorAll("[data-reeditar]").forEach(b => b.onclick = () => reeditarLibro(l));
   const tb = $("#todasBuenas"); if (tb) tb.onclick = async () => { const r = resumenPiezas(l), ok = r.leer;
     if (!confirm(`¿Dar por buenas estas ${ok.length} piezas? Pasarán a «En el libro»:\n\n${ok.join("\n")}`)) return;
     const st = leerPiezas(l); ok.forEach(x => st[x] = "hecho"); await guardar("libros", { ...l, piezas_estado: JSON.stringify(st) }); toast(`${ok.length} piezas en el libro`); render(); };
-  const cc = $("#copiarCompletar"); if (cc) cc.onclick = () => { navigator.clipboard.writeText(encargoCompletar(l, incompletasDe(l))); toast("Encargo copiado: pégalo en el hilo de este libro en Claude"); };
+  const cc = $("#copiarCompletar"); if (cc) cc.onclick = () => { copiarEncargo(l, encargoCompletar(l, incompletasDe(l)), "Encargo copiado: pégalo en el hilo de este libro en Claude"); };
   const pc = $("#pegarCompletadas"); if (pc) pc.onclick = () => pegarCompletadas(l);
   $("#editar").onclick = () => { editando.libros = l; LIBRO = null; render(); scrollTo(0, 0); };
   $("#borrarL").onclick = async () => { if (!confirm("¿Borrar este libro?")) return; DB.libros = DB.libros.filter(x => x.id !== l.id); guardarLocal(); LIBRO = null; render(); if (API) try { await api({ action: "delete", tabla: "libros", id: l.id }); } catch (e) { estado("Error al borrar", "err"); } };
@@ -2047,7 +2081,7 @@ async function instalar() { if (!INSTALAR) return; INSTALAR.prompt(); await INST
 if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 
 // ---------- actualizaciones: nueva versión de la app y datos frescos de la Sheet ----------
-const APP_V = "82"; // súbelo junto con version.json en cada publicación
+const APP_V = "83"; // súbelo junto con version.json en cada publicación
 // El número de versión se ve en la pantalla de entrada y bajo el nombre de la app en el menú
 // ---------- «⚠️ Algo no funciona»: copia un informe para pegarlo en el hilo del libro ----------
 const ERRORES_APP = [];
@@ -2375,11 +2409,11 @@ function abrirRevisionFinal(l0) {
       ${r ? `<p class="muted"><button class="link" id="rfRepetir">↺ Repetir la revisión</button></p>` : ""}</div>`;
     m.querySelector(".cerrar").onclick = cerrar; m.onclick = e => { if (e.target === m) cerrar(); };
     const on = (sel, fn) => { const b = $(sel); if (b) b.onclick = fn; };
-    on("#rfEncargo", () => { navigator.clipboard.writeText(encargoRevisionFinal(l())); $("#rfPegar").classList.add("pega-aqui"); toast("Encargo copiado: pégalo en el hilo del libro y adjunta el PDF"); });
+    on("#rfEncargo", () => { $("#rfPegar").classList.add("pega-aqui"); copiarEncargo(l(), encargoRevisionFinal(l()), "Encargo copiado: pégalo en el hilo del libro y adjunta el PDF"); });
     on("#rfGuardar", async () => { const res = leerRevisionFinal($("#rfPegar").value); if (!res) return toast("No encuentro «VEREDICTO:» ni la lista de fallos: pega la respuesta completa de Claude");
       await guardar("libros", { ...l(), revision: JSON.stringify({ ...res, pdf: driveId(l().pdf), fecha: new Date().toISOString() }) }, true);
       toast(res.ok ? "✅ Revisión guardada: sin fallos" : `Revisión guardada: ${res.fallos.length} fallos por corregir`); pintar(); });
-    on("#rfCorregir", () => { navigator.clipboard.writeText(encargoCorreccionFinal(l(), revisionVigente(l()))); toast("Encargo copiado: pégalo en el hilo de este libro en Claude"); });
+    on("#rfCorregir", () => { copiarEncargo(l(), encargoCorreccionFinal(l(), revisionVigente(l())), "Encargo copiado: pégalo en el hilo de este libro en Claude"); });
     on("#rfTextos", () => pegarCompletadas(l()));
     on("#rfPdf", async () => { const v = prompt("Pega el enlace de Drive del PDF nuevo"); if (!v) return; if (!driveId(v)) return toast("Ese enlace no parece de Drive");
       await guardar("libros", conPdf(l(), v.trim()), true); toast("PDF nuevo guardado: ahora pasa la revisión otra vez"); pintar(); });
@@ -2461,6 +2495,13 @@ function regalias(c) {
   return { papel: pp ? `${pp >= 9.99 ? 60 : 50} % − impresión${co ? "" : " (pon el coste)"} ≈ ${eur((pp >= 9.99 ? .6 : .5) * pp - co)} por libro` : "",
     ebook: pe ? `${pe >= 2.99 && pe <= 9.99 ? 70 : 35} % ≈ ${eur((pe >= 2.99 && pe <= 9.99 ? .7 : .35) * pe)} por libro` : "" };
 }
+async function volverAPdf(l, x) {
+  const rv = (() => { try { return JSON.parse(x.revision || "{}"); } catch { return {}; } })();
+  const mqAnt = (() => { try { return JSON.parse(x.maqueta || "{}"); } catch { return {}; } })();
+  const n = { ...l, pdfs: conHistorial(l), pdf: x.pdf, pdf_fecha: new Date().toISOString(), revision: rv.pdf === driveId(x.pdf) ? JSON.stringify(rv) : l.revision || "", maqueta: JSON.stringify({ ...maquetaDe(l), ...mqAnt, pendiente: false }) };
+  n.pdfs = JSON.stringify(JSON.parse(n.pdfs).filter(y => driveId(y.pdf) !== driveId(x.pdf)));
+  await guardar("libros", n); toast(rv.pdf === driveId(x.pdf) && rv.ok ? "Has vuelto a ese PDF; su revisión final sin fallos sigue valiendo" : "Has vuelto a ese PDF: toca pasarle la revisión final");
+}
 function abrirMaqueta(l0) {
   const m = $("#modal"), L = () => DB.libros.find(x => x.id === l0.id) || l0;
   let sel = maquetaDe(L()).opcion;
@@ -2470,6 +2511,7 @@ function abrirMaqueta(l0) {
       <p class="eyebrow">🎨 Maquetación</p><h2>¿Cómo quieres que se vea «${esc(l.titulo)}»?</h2>
       ${conPDF ? `<p class="pe-ayuda">Este libro ya tiene PDF. Si eliges otra opción o escribes indicaciones, habrá que hacer un PDF nuevo y repetir la revisión final: la app te lo irá pidiendo.</p>` : ""}
       ${mq.pendiente && conPDF ? `<p class="re-pend">⏳ Pendiente: maquetar de nuevo con «${esc((MAQUETAS[mq.opcion] || MAQUETAS.actual)[0])}». Cuando tengas el PDF nuevo, pega su enlace.</p>` : ""}
+      ${pdfsDe(l).length ? `<div class="vt-paso mq-hist"><p class="paso">↩ ¿No te convence? Vuelve a un PDF anterior</p><ul>${pdfsDe(l).map((x, i) => `<li><a href="https://drive.google.com/file/d/${driveId(x.pdf)}/view" target="_blank" rel="noopener">PDF${x.fecha ? " del " + esc(fechaCorta(x.fecha)) : ""}</a>${(() => { try { const q = JSON.parse(x.maqueta || "{}"); return q.opcion ? " · " + esc((MAQUETAS[q.opcion] || MAQUETAS.actual)[0]) : ""; } catch { return ""; } })()}${(() => { try { return JSON.parse(x.revision || "{}").ok ? " · revisado ✓" : ""; } catch { return ""; } })()} <button class="b b2 peq" data-volver="${i}">Volver a este</button></li>`).join("")}</ul></div>` : ""}
       <div class="vt-paso"><p class="paso"><span class="num">1</span> Si quieres verlas antes, pide muestras <span class="muted">· opcional</span></p>
         <p class="pe-ayuda">${donde("app")} copia el encargo → ${donde("claude")} pégalo en el hilo del libro: te devuelve un PDF con las mismas dos páginas en cada opción.</p>
         <p><button class="b b2 peq" id="mqMuestras">${ico("copiar")}Copiar encargo de muestras</button></p></div>
@@ -2480,9 +2522,13 @@ function abrirMaqueta(l0) {
         <p class="pe-ayuda">Al copiarlo se guarda tu elección. Cuando Claude te dé el PDF, pega aquí su enlace.</p>
         <p class="pe-botones"><button class="b grande" id="mqCopiar">${ico("copiar")}Guardar y copiar el encargo de maquetación</button> <button class="b b2" id="mqPdf">Ya tengo el PDF: pegar el enlace</button></p></div></div>`;
     m.querySelector(".cerrar").onclick = cerrar;
+    m.querySelectorAll("[data-volver]").forEach(b => b.onclick = async () => { const x = pdfsDe(L())[Number(b.dataset.volver)]; if (!x || !confirm("¿Volver a ese PDF? El actual queda guardado en la lista para poder recuperarlo.")) return; await volverAPdf(L(), x); m.classList.remove("abierto"); m.onclick = null; render(); });
     m.querySelectorAll("[name=mq]").forEach(r => r.onchange = () => { sel = r.value; m.querySelectorAll(".mq-op").forEach(x => x.classList.toggle("on", x.querySelector("input").checked)); });
-    $("#mqMuestras").onclick = async () => { await guardarM(false); navigator.clipboard.writeText(encargoMuestrasMaqueta(L())); toast("Encargo de muestras copiado: pégalo en el hilo del libro"); };
-    $("#mqCopiar").onclick = async () => { await guardarM(true); navigator.clipboard.writeText(encargoMaquetacion(L())); toast("Encargo copiado: pégalo en el hilo del libro en Claude"); m.classList.remove("abierto"); m.onclick = null; render(); };
+    // Se copia y se abre el hilo en el mismo clic (el navegador solo deja abrir pestañas así); luego se guarda
+    $("#mqMuestras").onclick = async () => { const ant = L().maqueta; const tmp = { ...L(), maqueta: JSON.stringify({ ...maquetaDe(L()), opcion: sel, indicaciones: $("#mqInd").value }) }; copiarEncargo(L(), encargoMuestrasMaqueta(tmp), "Encargo de muestras copiado"); if (tmp.maqueta !== ant) await guardarM(false); };
+    $("#mqCopiar").onclick = async () => { const l = L(), ind = $("#mqInd").value, pend = !!(driveId(l.pdf) && (sel !== "actual" || ind.trim()));
+      const nuevo = { ...l, maqueta: JSON.stringify({ opcion: sel, indicaciones: ind, pendiente: pend, pdfAntes: pend ? driveId(l.pdf) : "", fecha: new Date().toISOString() }) };
+      copiarEncargo(l, encargoMaquetacion(nuevo), "Encargo de maquetación copiado"); await guardar("libros", nuevo, true); m.classList.remove("abierto"); m.onclick = null; render(); };
     $("#mqPdf").onclick = async () => { const v = (prompt("Pega el enlace de Drive del PDF nuevo") || "").trim(); if (!v) return; if (!driveId(v)) return toast("Ese enlace no parece de Drive. Cópialo desde «Compartir» en Drive."); await guardar("libros", conPdf(L(), v)); toast("PDF guardado. Siguiente: la revisión final"); m.classList.remove("abierto"); m.onclick = null; render(); };
   };
   // encargar = se va a maquetar: si el libro ya tiene PDF y se cambia el diseño, queda pendiente un PDF nuevo
@@ -2536,7 +2582,7 @@ function abrirVenta(l0) {
       const r = regalias(c); $("#vtReg").firstChild.textContent = (r.papel ? "Tapa blanda: " + r.papel + ". " : "") + (r.ebook ? "Kindle: " + r.ebook + ". " : "") + "Aproximado: KDP descuenta antes el IVA, así que será algo menos. La "; }; });
     m.querySelectorAll("[data-copiar]").forEach(b => b.onclick = () => { leerForm(); const [k, i] = b.dataset.copiar.split(":"), v = i !== undefined ? c[k][+i] : c[k];
       if (!v) return toast("Ese campo está vacío"); navigator.clipboard.writeText(v); toast("Copiado: pégalo en KDP"); });
-    $("#vtEncargo").onclick = () => { navigator.clipboard.writeText(encargoVenta(l())); $("#vtPegar").classList.add("pega-aqui"); $("#vtPegar").focus(); toast("Encargo copiado: pégalo en el hilo de este libro en Claude"); };
+    $("#vtEncargo").onclick = () => { $("#vtPegar").classList.add("pega-aqui"); $("#vtPegar").focus(); copiarEncargo(l(), encargoVenta(l()), "Encargo copiado: pégalo en el hilo de este libro en Claude"); };
     $("#vtRepartir").onclick = async () => { const pegado = $("#vtPegar").value, r = leerRespuestaVenta(pegado);
       if (!Object.keys(r).length) { const pz = (pegado.match(/={3,}\s*PIEZA:\s*([^=\n]+?)\s*={3,}/i) || [])[1];
         const aviso = !pegado.trim() ? "El cuadro está vacío: pega primero la respuesta de Claude."
@@ -2673,7 +2719,7 @@ function abrirPieza(l0, pieza) {
     $("#peFileImg").onchange = async e => { const f = e.target.files[0]; if (!f) return; toast("Preparando imagen…");
       try { await guardarTexto(); await subirImagenPieza(actual(), pieza, f); toast("Imagen guardada"); pintar(); } catch { toast("No he podido leer esa imagen"); } };
     const qi = $("#peQuitarImg"); if (qi) qi.onclick = async () => { await guardarTexto(); await quitarImagenPieza(actual(), pieza); pintar(); };
-    if ($("#peCopiar")) $("#peCopiar").onclick = () => { navigator.clipboard.writeText(prompt()); toast("Encargo copiado. Pégalo en el hilo del libro en Claude y, cuando te responda, pega su texto en el cuadro marcado");
+    if ($("#peCopiar")) $("#peCopiar").onclick = () => { copiarEncargo(l, prompt(), "Encargo copiado. Pégalo en el hilo del libro en Claude y, cuando te responda, pega su texto en el cuadro marcado");
       const ta = $("#peTexto"), aviso = $("#pePegaAqui"); if (!ta) return; ta.classList.add("pega-aqui"); if (aviso) aviso.hidden = false; ta.scrollIntoView({ behavior: "smooth", block: "center" }); };
     const actual = () => DB.libros.find(x => x.id === l.id) || l;
     const ponEstado = async est => { const la = actual(), st = { ...leerPiezas(la), [pieza]: est }; await guardar("libros", { ...la, piezas_estado: JSON.stringify(st) }); };

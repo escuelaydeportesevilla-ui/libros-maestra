@@ -34,9 +34,11 @@ with sync_playwright() as p:
     sig=pg.evaluate(f"(siguientePieza(DB.libros.find(x=>x.id==='{lid}'))||{{}}).pieza"); ok("siguiente pieza propuesta", bool(sig), sig)
     # 2 escribir cada pieza de texto por el editor: pendiente → copiar encargo → pegar → al libro y siguiente
     # el siguiente paso único: abrir el hilo (manual) → título (Portada) → piezas
-    if pg.locator(".el-siguiente [data-sig=hecho]").count(): pg.click(".el-siguiente [data-sig=hecho]"); pg.wait_for_timeout(400)
-    ok("siguiente paso tras abrir el hilo = título", "título" in pg.locator(".el-siguiente b").first.inner_text(), pg.locator(".el-siguiente b").first.inner_text())
-    pg.locator(".el-siguiente button").first.click(); pg.wait_for_timeout(400)
+    # con la guía activa, el siguiente paso lo muestra la guía (y no se repite en otra tarjeta)
+    ok("un solo siguiente paso (guía activa, sin tarjeta repetida)", pg.locator("#guiaBarra").count()==1 and pg.locator(".el-siguiente").count()==0)
+    if pg.locator("#guiaBarra [data-guia=hecho]").count(): pg.click("#guiaBarra [data-guia=hecho]"); pg.wait_for_timeout(400)
+    tit=pg.locator("#guiaBarra").inner_text(); ok("siguiente paso tras abrir el hilo = título", "título" in tit, tit[:80])
+    pg.locator("#guiaBarra .guia-acc [data-guia]").first.click(); pg.wait_for_timeout(400)
     vistas=set(); n=0
     while n<40:
         n+=1
@@ -125,8 +127,9 @@ with sync_playwright() as p:
     ok("ficha de venta completa", pg.evaluate(f"faltaVenta(DB.libros.find(x=>x.id==='{lid}')).length")==0)
     # 9 a la venta
     ok("puede ponerse a la venta", pg.evaluate(f"puedeVender(DB.libros.find(x=>x.id==='{lid}'))")==True)
-    ok("siguiente paso = publicar", "Publícalo" in pg.locator(".el-siguiente b").first.inner_text(), pg.locator(".el-siguiente b").first.inner_text())
-    b=pg.locator('.el-siguiente [data-sig="estado:A la venta"]'); ok("botón poner a la venta en el siguiente paso", b.count()==1)
+    zona = "#guiaBarra" if pg.locator("#guiaBarra").count() else ".el-siguiente"
+    ok("siguiente paso = publicar", "Publícalo" in pg.locator(zona).first.inner_text().replace("PUBLÍCALO","Publícalo"), pg.locator(zona).first.inner_text()[:80])
+    b=pg.locator(f'{zona} [data-sig="estado:A la venta"], {zona} [data-guia="estado:A la venta"]'); ok("botón poner a la venta en el siguiente paso", b.count()==1)
     if b.count(): b.first.click(); pg.wait_for_timeout(500)
     st=L(); ok("a la venta", st["estado"]=="A la venta", st["estado"])
     pg.screenshot(path="e2e_03_venta.png")
