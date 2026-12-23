@@ -1366,7 +1366,7 @@ Cómo hacerlo:
 y debajo la pieza COMPLETA (no solo lo añadido), lista para pegar.
 
 TEXTO ACTUAL DE CADA PIEZA
-${lista.map(r => { const tx = textoPieza(l, r.x); return `=== ${r.x} (actual) ===\n${tx ? tx.contenido.slice(0, 6000) + (tx.contenido.length > 6000 ? "\n…(sigue en la Sheet)" : "") : "(sin texto todavía)"}`; }).join("\n\n")}`;
+${lista.length > 2 ? `(Aquí van solo las dos primeras. El texto actual de las demás está en la Sheet «Libros Infantiles · Maestra», pestaña textos, libro = ${l.id}: léelo allí cuando llegues a cada una.)\n` : ""}${lista.slice(0, 2).map(r => { const tx = textoPieza(l, r.x); return `=== ${r.x} (actual) ===\n${tx ? tx.contenido.slice(0, 4000) + (tx.contenido.length > 4000 ? `\n…(sigue en la Sheet: pestaña textos, libro = ${l.id}, pieza «${r.x}»)` : "") : "(sin texto todavía)"}`; }).join("\n\n")}`;
 }
 // Pegar la respuesta de Claude: se trocea por «=== PIEZA: X ===» y cada trozo va a su pieza
 function pegarCompletadas(l) {
@@ -2047,7 +2047,7 @@ async function instalar() { if (!INSTALAR) return; INSTALAR.prompt(); await INST
 if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 
 // ---------- actualizaciones: nueva versión de la app y datos frescos de la Sheet ----------
-const APP_V = "81"; // súbelo junto con version.json en cada publicación
+const APP_V = "82"; // súbelo junto con version.json en cada publicación
 // El número de versión se ve en la pantalla de entrada y bajo el nombre de la app en el menú
 // ---------- «⚠️ Algo no funciona»: copia un informe para pegarlo en el hilo del libro ----------
 const ERRORES_APP = [];
@@ -2299,7 +2299,7 @@ REVISA:
 8. Preliminares y cubierta: portada, portadilla, página de copyright (ISBN, edición, año, sin huecos [ ]), dedicatoria, contraportada.
 9. Restos de trabajo: corchetes [ ], [comprobar], «por escribir», notas para el autor, texto de conversación con una IA.
 10. Requisitos de KDP: tamaño de página igual al formato, márgenes interiores suficientes, sangrado si hay fondos o imágenes al borde, sin marcas de corte.
-11. MAQUETACIÓN COMPLETA: que TODO el texto de la app esté en el PDF. Compara pieza a pieza el PDF con los «TEXTOS DEL LIBRO EN LA APP» que van al final de este encargo: piezas que falten, párrafos, líneas o palabras perdidas o cortadas, sobre todo en los cambios de página (lee siempre el final de cada página junto con el principio de la siguiente: la frase tiene que seguir bien), listas o tablas incompletas, recuadros sin su texto. Cada texto que falte o esté cortado es un fallo: di la página y qué falta.
+11. MAQUETACIÓN COMPLETA: que TODO el texto de la app esté en el PDF. Compara pieza a pieza el PDF con los textos de la app (están en la Sheet; abajo, al final, va cómo encontrarlos y una ficha de cada pieza): piezas que falten, párrafos, líneas o palabras perdidas o cortadas, sobre todo en los cambios de página (lee siempre el final de cada página junto con el principio de la siguiente: la frase tiene que seguir bien), listas o tablas incompletas, recuadros sin su texto. Cada texto que falte o esté cortado es un fallo: di la página y qué falta.
 
 NO SON FALLOS DEL PDF (van aparte, en «PENDIENTES PARA PUBLICAR», y no impiden el «LISTO»): el ISBN que KDP aún no ha asignado, que a KDP se sube el interior de imprenta y no este PDF de lectura, la cubierta envolvente con lomo, la ficha de venta y cualquier otro trámite de la publicación. El veredicto juzga solo este PDF: si su único problema son esos pendientes, el veredicto es LISTO PARA PUBLICAR.
 
@@ -2317,9 +2317,14 @@ ${textosParaRevision(l)}`;
 }
 // Textos vigentes de cada pieza (la app es la referencia), para comprobar que la maqueta no ha perdido nada
 function textosParaRevision(l) {
+  // Sin pegar los textos enteros (un libro grande no cabe en un mensaje de Claude): se leen de la Sheet y aquí va una ficha corta por pieza para comprobarlas
   const ps = piezasDeLibro(l).filter(x => !/^Prompts de imágenes/.test(x)).map(x => [x, textoPieza(l, x)]).filter(([, t]) => t && String(t.contenido || "").trim());
-  if (!ps.length) return "TEXTOS DEL LIBRO EN LA APP: no hay textos guardados en la app; revisa la integridad solo con el índice y la continuidad entre páginas.";
-  return `TEXTOS DEL LIBRO EN LA APP (${ps.length} piezas; son la referencia: todo esto tiene que estar en el PDF)\n\n` + ps.map(([x, t]) => `=== TEXTO DE LA APP: ${x} ===\n${String(t.contenido).trim()}`).join("\n\n") + "\n\n(Fin de los textos. Recuerda: responde SOLO con el formato VEREDICTO / FALLOS / PENDIENTES / RESUMEN de arriba.)";
+  if (!ps.length) return "TEXTOS DEL LIBRO EN LA APP: no hay textos guardados en la app; revisa la integridad con el índice y la continuidad entre páginas.";
+  const lineas = c => String(c).split("\n").map(x => x.replace(/[#*>_|]/g, "").trim()).filter(x => x.length > 3);
+  const corta = x => x.length > 90 ? x.slice(0, 90) + "…" : x;
+  return `TEXTOS DEL LIBRO EN LA APP (la referencia): léelos COMPLETOS en la Sheet «Libros Infantiles · Maestra», pestaña textos, filas con libro = ${l.id} y clase «texto» (de cada pieza, la de fecha más reciente). Compáralos con el PDF pieza a pieza.
+Para comprobar, cada pieza con sus palabras, cómo empieza y cómo acaba:
+` + ps.map(([x, t]) => { const ln = lineas(t.contenido); return `- ${x} · ${palabras(t.contenido)} palabras · empieza «${corta(ln[0] || "")}» · acaba «${corta(ln[ln.length - 1] || "")}»`; }).join("\n") + "\n(Recuerda: responde SOLO con el formato VEREDICTO / FALLOS / PENDIENTES / RESUMEN de arriba.)";
 }
 function encargoCorreccionFinal(l, r) {
   return `CORRECCIONES DEL PDF FINAL · «${l.titulo}»
@@ -2415,7 +2420,7 @@ function encargoVenta(l) {
 
 ENCARGO: prepara la FICHA DE VENTA de este libro para Amazon KDP (tienda principal Amazon.es, en español).
 
-${contra ? "TEXTO DE LA CONTRAPORTADA:\n" + contra + "\n\n" : ""}${indice ? "ÍNDICE:\n" + indice.slice(0, 3000) + "\n\n" : ""}${prologo && tx(prologo) ? "PRÓLOGO (inicio):\n" + tx(prologo).slice(0, 1500) + "\n\n" : ""}QUÉ NECESITO:
+${contra ? "TEXTO DE LA CONTRAPORTADA:\n" + contra.slice(0, 2500) + "\n\n" : ""}${indice ? "ÍNDICE:\n" + indice.slice(0, 3000) + "\n\n" : ""}${prologo && tx(prologo) ? "PRÓLOGO (inicio):\n" + tx(prologo).slice(0, 1500) + "\n\n" : ""}QUÉ NECESITO:
 - Subtítulo: claro y con las palabras que buscaría el lector (título + subtítulo, menos de 200 caracteres).
 - Descripción para la página de Amazon: como máximo 4.000 caracteres (mejor 1.200-2.000). Gancho en la primera frase, qué va a conseguir el lector, para quién es, qué incluye (lista breve) y una frase final que invite a comprar. Sin reseñas, sin datos de contacto, sin precios ni promesas de «el más vendido». Texto plano con párrafos separados por una línea en blanco.
 - 7 palabras clave o frases cortas (2-4 palabras, máximo 50 caracteres cada una) que la gente escribiría en el buscador de Amazon. Sin repetir palabras del título, sin nombres de otros autores ni marcas.
