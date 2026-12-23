@@ -682,7 +682,9 @@ const MAQUETAS = {
 };
 const maquetaDe = l => { try { return { opcion: "actual", indicaciones: "", ...JSON.parse(l.maqueta || "{}") }; } catch { return { opcion: "actual", indicaciones: "" }; } };
 // Se pidió otra maquetación para un libro que ya tiene PDF: hasta que llegue el PDF nuevo, el libro vuelve a «Maquetando»
-const maquetaPendiente = l => !!(maquetaDe(l).pendiente && driveId(l.pdf));
+// Deja de estar pendiente en cuanto hay un PDF distinto del que había al pedirla (aunque el enlace se guarde fuera de la app)
+const maquetaPendiente = l => { const mq = maquetaDe(l), id = driveId(l.pdf); if (!mq.pendiente || !id) return false;
+  return mq.pdfAntes ? id === mq.pdfAntes : !(l.pdf_fecha && mq.fecha && l.pdf_fecha > mq.fecha); };
 function bloqueMaqueta(l) {
   const mq = maquetaDe(l), [nom, desc] = MAQUETAS[mq.opcion] || MAQUETAS.actual;
   const base = mq.opcion === "actual" ? (driveId(l.pdf) ? `Mantén el diseño del PDF actual (https://drive.google.com/file/d/${driveId(l.pdf)}/view): tipografías, colores, márgenes, aperturas y recuadros.` : "El diseño propio de este tipo de libro.") : `${nom}: ${desc}`;
@@ -2045,7 +2047,7 @@ async function instalar() { if (!INSTALAR) return; INSTALAR.prompt(); await INST
 if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 
 // ---------- actualizaciones: nueva versión de la app y datos frescos de la Sheet ----------
-const APP_V = "80"; // súbelo junto con version.json en cada publicación
+const APP_V = "81"; // súbelo junto con version.json en cada publicación
 // El número de versión se ve en la pantalla de entrada y bajo el nombre de la app en el menú
 // ---------- «⚠️ Algo no funciona»: copia un informe para pegarlo en el hilo del libro ----------
 const ERRORES_APP = [];
@@ -2481,7 +2483,7 @@ function abrirMaqueta(l0) {
   // encargar = se va a maquetar: si el libro ya tiene PDF y se cambia el diseño, queda pendiente un PDF nuevo
   const guardarM = async encargar => { const l = L(), ind = ($("#mqInd") || {}).value || "", cambia = sel !== "actual" || ind.trim();
     const pend = encargar ? !!(driveId(l.pdf) && cambia) : !!maquetaDe(l).pendiente;
-    await guardar("libros", { ...l, maqueta: JSON.stringify({ opcion: sel, indicaciones: ind, pendiente: pend, fecha: new Date().toISOString() }) }, true); };
+    await guardar("libros", { ...l, maqueta: JSON.stringify({ opcion: sel, indicaciones: ind, pendiente: pend, pdfAntes: pend ? driveId(l.pdf) : "", fecha: new Date().toISOString() }) }, true); };
   const cerrar = async () => { const mq = maquetaDe(L()); if (sel !== mq.opcion || (($("#mqInd") || {}).value || "") !== (mq.indicaciones || "")) await guardarM(false); m.classList.remove("abierto"); m.onclick = null; render(); };
   pintar(); m.classList.add("abierto");
 }
